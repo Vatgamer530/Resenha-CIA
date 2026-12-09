@@ -1099,7 +1099,7 @@ const ABIL={
     {n:'Habilidade da arma',s:'Hab. 2',lv:5,cd:0.5,cost:0,d:'Depende da arma equipada.'}],
   fogo:[{n:'Disparada',s:'Disparada',lv:1,cost:10,d:'Bola de fogo em linha reta. Muito dano.'},
     {n:'Onda de fogo',s:'Onda fogo',lv:5,cd:5,cost:15,d:'Onda em cone bem larga e de curto alcance. Pouco dano, mas queima (3 de dano a cada 2,5s por 15s).'}],
-  agua:[{n:'Jato de água',s:'Jato',lv:1,cost:8,d:'Jato contínuo de dano baixo que desacelera. Gasta 8 de estamina por segundo. Segure e ande sobre a água.'},
+  agua:[{n:'Jato de água',s:'Jato',lv:1,cost:6,d:'Jato contínuo de dano baixo que desacelera. Gasta 6 de estamina por segundo. Segure e ande sobre a água.'},
     {n:'Onda gigante',s:'Onda',lv:5,cd:7,cost:20,d:'Onda enorme à frente: muito dano e empurra, mas não vai longe.'}],
   terra:[{n:'Bola de terra',s:'Bola',lv:1,cost:15,d:'Bola que explode em 2s. Se você encostar, ela é chutada para longe e explode em 0,4s. Muito dano.'},
     {n:'Muralha',s:'Muralha',lv:5,cd:7.4,cost:20,d:'Muralha de 4 tiles por 5s. Fere quem encosta e fere mais ao cair.'}],
@@ -1760,7 +1760,7 @@ function castSpell(k,slot){
     setCd(k,1,A.cd);pose();sfx('fogo');G.shake=Math.max(G.shake,0.1);return true;
   }
   if(k==='agua'){/* onda gigante */
-    G.proj.push({k:'wave',x:cx+ax*10,y:cy+ay*10,vx:ax*115,vy:ay*115,ux:ax,uy:ay,d:0,max:TS*5,atk:atkFor('agua')*8,hit:new Set()});
+    G.proj.push({k:'wave',x:cx+ax*10,y:cy+ay*10,vx:ax*115,vy:ay*115,ux:ax,uy:ay,d:0,max:TS*5,atk:atkFor('agua')*25,hit:new Set()});
     setCd(k,1,A.cd);pose();sfx('agua');G.shake=Math.max(G.shake,0.12);return true;
   }
   if(k==='terra'&&slot===0){/* bola de terra */
@@ -1933,7 +1933,7 @@ function updateSpells(dt){
   /* água: canalização (gasta estamina) e andar sobre a água */
   if(G.chan){
     const c=G.chan;c.t+=dt;c.tick-=dt;
-    G.sta=Math.max(0,G.sta-8*dt);G.staIdle=3;
+    G.sta=Math.max(0,G.sta-6*dt);G.staIdle=3;
     if(c.tick<=0){c.tick=0.1;coneSlow()}
     const [ax,ay]=unit(p.ax,p.ay),cx=p.px+8,cy=p.py+BY+BH/2;
     for(let i=0;i<2;i++){const a=Math.atan2(ay,ax)+(Math.random()-.5)*0.9,v=70+Math.random()*50;
@@ -2486,6 +2486,149 @@ function closeChat(){$('#chatbar').hidden=true;$('#chatin').value='';$('#chatin'
 $('#chatbar').addEventListener('submit',e=>{e.preventDefault();const v=$('#chatin').value;closeChat();if(v.trim())netSay(v)});
 $('#chatin').addEventListener('keydown',e=>{if(e.key==='Escape')closeChat()});
 
+/* ===== Conta (login com Google via Firebase) e backup por código =====
+   Só existe na versão do GitHub. Sem configuração do Firebase, só o backup por código funciona. */
+const CLOUD_DEFAULT_CFG=null;/* se um dia a configuração for colocada aqui, ninguém precisa colar nada */
+const CLOUD={ready:false,loading:false,user:null,busy:false,err:'',msg:'',dirty:{},lastUp:{},timer:0,auth:null,db:null};
+const FB_VER='10.12.2';
+function cloudCfg(){
+  if(CLOUD_DEFAULT_CFG)return CLOUD_DEFAULT_CFG;
+  const c=jget('vl.fbcfg',null);
+  return c&&typeof c==='object'&&c.apiKey&&c.projectId&&c.authDomain?c:null;
+}
+/* aceita o JSON puro ou o trecho "const firebaseConfig = {...}" que o Firebase mostra */
+function parseCfg(text){
+  let t=String(text||'').replace(/\/\*[\s\S]*?\*\//g,'').replace(/^\s*\/\/.*$/gm,'');
+  const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a<0||b<a)return null;
+  t=t.slice(a,b+1).replace(/([{,]\s*)([A-Za-z_$][\w$]*)\s*:/g,'$1"$2":').replace(/'([^']*)'/g,'"$1"').replace(/,\s*}/g,'}');
+  try{const c=JSON.parse(t);return c&&c.apiKey&&c.projectId&&c.authDomain?c:null}catch(e){return null}
+}
+const loadScript=src=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(new Error('script'));document.head.appendChild(s)});
+async function cloudInit(){
+  if(CLOUD.ready)return true;
+  const cfg=cloudCfg();if(!cfg){CLOUD.err='Falta a configuração do Firebase.';return false}
+  if(CLOUD.loading)return false;
+  CLOUD.loading=true;CLOUD.err='';
+  try{
+    if(!window.firebase){
+      for(const f of ['app','auth','firestore'])await loadScript('https://www.gstatic.com/firebasejs/'+FB_VER+'/firebase-'+f+'-compat.js');
+    }
+    if(!firebase.apps.length)firebase.initializeApp(cfg);
+    CLOUD.auth=firebase.auth();CLOUD.db=firebase.firestore();
+    try{CLOUD.auth.useDeviceLanguage()}catch(e){}
+    CLOUD.auth.onAuthStateChanged(u=>{
+      CLOUD.user=u||null;store.set('vl.fbon',u?'1':'');
+      if(u)cloudSync();
+      cloudUiRefresh();
+    });
+    CLOUD.ready=true;
+  }catch(e){CLOUD.err='Não consegui carregar o Firebase. Verifique a internet.';CLOUD.ready=false}
+  CLOUD.loading=false;cloudUiRefresh();return CLOUD.ready;
+}
+function cloudUiRefresh(){try{const t=UI.top();if(t==='o-conta'||t==='title'||t==='slots')UI.refresh()}catch(e){}}
+const fbErr=e=>{
+  const c=(e&&e.code)||'';
+  if(c==='auth/popup-closed-by-user'||c==='auth/cancelled-popup-request')return 'Login cancelado.';
+  if(c==='auth/unauthorized-domain')return 'Este endereço não está autorizado. No Firebase: Authentication → Settings → Authorized domains → adicione o endereço do jogo (ex.: seunome.github.io).';
+  if(c==='auth/operation-not-allowed')return 'O login com Google não está ligado. No Firebase: Authentication → Sign-in method → Google → Ativar.';
+  if(c==='auth/network-request-failed')return 'Sem internet.';
+  if(c==='permission-denied'||c==='firestore/permission-denied')return 'O Firebase recusou. Confira as regras do Firestore (veja o passo 4).';
+  if(c==='unavailable')return 'Sem conexão com o Firebase agora.';
+  return 'Erro: '+(c||(e&&e.message)||'desconhecido');
+};
+async function cloudLogin(){
+  if(!(await cloudInit()))return;
+  CLOUD.err='';CLOUD.msg='';
+  try{await CLOUD.auth.signInWithPopup(new firebase.auth.GoogleAuthProvider())}
+  catch(e){
+    if(e&&e.code==='auth/popup-blocked'){try{await CLOUD.auth.signInWithRedirect(new firebase.auth.GoogleAuthProvider());return}catch(e2){e=e2}}
+    CLOUD.err=fbErr(e);
+  }
+  cloudUiRefresh();
+}
+async function cloudLogout(){try{await CLOUD.auth.signOut()}catch(e){}CLOUD.user=null;store.set('vl.fbon','');CLOUD.msg='';cloudUiRefresh()}
+const userDoc=()=>CLOUD.db.collection('users').doc(CLOUD.user.uid);
+/* junta os saves: em cada espaço vale o mais recente (campo ts do save) */
+async function cloudSync(){
+  if(!CLOUD.user||CLOUD.busy)return;
+  CLOUD.busy=true;CLOUD.err='';
+  try{
+    const snap=await userDoc().get(),data=snap.exists?snap.data():{},up={};let down=0,del=0,skip=0;
+    for(const i of [1,2,3]){
+      const loc=getSlot(i),lts=loc&&loc.ts||0,cts=+data['t'+i]||0,cs=data['s'+i];
+      if(cts>lts){
+        if(G.state==='play'&&G.slot===i){skip++;continue}/* não troca o espaço que está sendo jogado */
+        if(cs){try{const o=JSON.parse(cs);if(o&&o.name){o.ts=cts;jset(slotKey(i),o);CLOUD.lastUp[i]=cts;down++}}catch(e){}}
+        else if(loc){store.del(slotKey(i));del++}
+      }else if(lts>cts){up['s'+i]=JSON.stringify(loc);up['t'+i]=lts;CLOUD.lastUp[i]=lts}
+      else CLOUD.lastUp[i]=lts;
+    }
+    if(Object.keys(up).length)await userDoc().set(up,{merge:true});
+    CLOUD.msg=down?'Progresso carregado da nuvem ('+down+' espaço'+(down>1?'s':'')+').':(Object.keys(up).length?'Progresso enviado para a nuvem.':'Tudo sincronizado.');
+    if(skip)CLOUD.msg+=' O espaço que você está jogando tem versão mais nova na nuvem: volte ao menu para carregar.';
+    if(down||del){try{toast('Progresso carregado da nuvem')}catch(e){}}
+  }catch(e){CLOUD.err=fbErr(e)}
+  CLOUD.busy=false;cloudUiRefresh();
+}
+/* chamado a cada salvamento: envia depois de alguns segundos sem novas mudanças */
+function cloudPush(slot){
+  if(!CLOUD.user||!slot)return;
+  CLOUD.dirty[slot]=1;clearTimeout(CLOUD.timer);CLOUD.timer=setTimeout(cloudFlush,15000);
+}
+async function cloudFlush(){
+  clearTimeout(CLOUD.timer);
+  if(!CLOUD.user||CLOUD.busy||!CLOUD.ready)return;
+  const up={};
+  for(const i of Object.keys(CLOUD.dirty)){const s=getSlot(i);if(s&&(s.ts||0)>(CLOUD.lastUp[i]||0)){up['s'+i]=JSON.stringify(s);up['t'+i]=s.ts}}
+  CLOUD.dirty={};
+  if(!Object.keys(up).length)return;
+  try{await userDoc().set(up,{merge:true});for(const k in up)if(k[0]==='t')CLOUD.lastUp[k.slice(1)]=up[k];CLOUD.err=''}
+  catch(e){CLOUD.err=fbErr(e)}
+}
+async function cloudDelete(slot){
+  if(!CLOUD.user||!CLOUD.ready)return;
+  try{await userDoc().set({['s'+slot]:'',['t'+slot]:Date.now()},{merge:true})}catch(e){CLOUD.err=fbErr(e)}
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)cloudFlush()});
+window.addEventListener('pagehide',()=>{cloudFlush()});
+/* ===== Backup por código ===== */
+const b64enc=u8=>{let s='';for(let i=0;i<u8.length;i+=8192)s+=String.fromCharCode.apply(null,u8.subarray(i,i+8192));return btoa(s)};
+const b64dec=t=>{const s=atob(t),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u};
+async function packCode(){
+  const saves={};for(const i of [1,2,3]){const s=getSlot(i);if(s)saves[i]=s}
+  if(!Object.keys(saves).length)return '';
+  const json=JSON.stringify({v:1,t:Date.now(),saves}),raw=new TextEncoder().encode(json);
+  if(typeof CompressionStream==='function'){
+    try{const cs=new CompressionStream('gzip'),w=cs.writable.getWriter();w.write(raw);w.close();
+      const out=new Uint8Array(await new Response(cs.readable).arrayBuffer());return 'RC1:'+b64enc(out)}catch(e){}
+  }
+  return 'RC0:'+b64enc(raw);
+}
+async function unpackCode(text){
+  const t=String(text||'').replace(/\s+/g,'');
+  const m=/^(RC[01]):([A-Za-z0-9+/=]+)$/.exec(t);if(!m)throw new Error('formato');
+  let u=b64dec(m[2]);
+  if(m[1]==='RC1'){
+    if(typeof DecompressionStream!=='function')throw new Error('sem suporte');
+    const ds=new DecompressionStream('gzip'),w=ds.writable.getWriter();w.write(u);w.close();
+    u=new Uint8Array(await new Response(ds.readable).arrayBuffer());
+  }
+  const o=JSON.parse(new TextDecoder().decode(u));
+  if(!o||typeof o!=='object'||!o.saves)throw new Error('conteúdo');
+  const out={};
+  for(const i of [1,2,3]){const s=o.saves[i];if(s&&typeof s==='object'&&typeof s.name==='string'&&JSON.stringify(s).length<400000)out[i]=s}
+  if(!Object.keys(out).length)throw new Error('vazio');
+  return out;
+}
+/* grava os saves importados; ts novo para valerem mais que a nuvem */
+function applyImport(saves){
+  let n=0;for(const i in saves){const s=saves[i];s.ts=Date.now();jset(slotKey(i),s);n++;if(CLOUD.user){CLOUD.dirty[i]=1}}
+  if(n&&CLOUD.user)cloudFlush();
+  return n;
+}
+/* ao abrir o jogo: se já tinha entrado antes, volta a conectar sozinho e carrega o progresso */
+setTimeout(()=>{if(store.get('vl.fbon')==='1'&&cloudCfg())cloudInit()},700);
+
 /* ===== Saves ===== */
 const slotKey=i=>'vl.save.'+i;
 const getSlot=i=>{const s=jget(slotKey(i),null);return s&&typeof s==='object'&&s.name?s:null};
@@ -2494,6 +2637,7 @@ function autoSave(quiet){
   if(!G.save||!G.p)return;
   const s=G.save;s.map=G.id;s.x=G.p.x;s.y=G.p.y;s.dir=G.p.dir;s.coins=G.coins;s.items=G.items;s.flags=G.flags;s.play=Math.floor(G.play);s.ts=Date.now();s.lv=G.pl.lv;s.xp=G.pl.xp;s.hp=G.pl.hp;s.pts=G.pl.pts;s.st=G.pl.st;s.gear=G.gear;s.ver=9;
   jset(slotKey(G.slot),s);store.set('vl.last',String(G.slot));
+  if(typeof cloudPush==='function')cloudPush(G.slot);
   if(!quiet)toast('Jogo salvo no espaço '+G.slot);
 }
 const fmtTime=s=>{s=Math.floor(s||0);const m=Math.floor(s/60);return m>=60?Math.floor(m/60)+'h'+String(m%60).padStart(2,'0'):m+' min'};
@@ -2531,7 +2675,7 @@ function startGame(slot,save,isNew){
   if(isNew)say(['Bem-vindo(a) a Resenha & CIA, '+save.name+'!','Você acordou em casa. Explore a vila, converse com todos e abra os baús.','Dicas: X usa a habilidade do golpe selecionado (teclas 1, 2 e 3 trocam de golpe; RB e LB no controle). O dash gasta 10 de estamina e o botão de mira trava o inimigo mais próximo (Punhos e Arma). Fale com o Ferreiro para equipar golpes e com a Mestra Imara para magias. A cada nível você ganha 8 pontos de status no Inventário. O inventário fica no menu de pausa e MISSÕES no canto da tela.','Cuidado: criaturas rondam por aí e perseguem quem chega perto!'],'');
 }
 function toTitle(){
-  autoSave(true);netLeave();dropCarry();
+  autoSave(true);if(typeof cloudFlush==='function')cloudFlush();netLeave();dropCarry();
   G.state='title';G.mobs=[];G.fx=[];document.body.classList.remove('play');G.dlg=null;$('#dialog').hidden=true;closeChatSafe();
   IN.clear();music('menu');UI.clear();UI.go('title');
 }
@@ -2625,7 +2769,7 @@ const SCR={
         mi('Opções',()=>UI.go('options')),
         mi('Créditos',()=>UI.go('credits')),
         mi('Sair',()=>UI.go('exit'))),
-      h('div',{class:'foot'},'Versão 0.11'));
+      h('div',{class:'foot'},'Versão 0.12'));
     return w;
   },
   slots({mode}){
@@ -2641,7 +2785,7 @@ const SCR={
         h('b',null,'Espaço '+i),
         s?h('span',null,pending?'Toque de novo para SOBRESCREVER':s.name+' · '+(MAPS[s.map]?MAPS[s.map].name:'Vila')+' · '+fmtTime(s.play)+(s.ts?' · '+fmtDate(s.ts):'')):h('span',null,'Vazio'));
       const row=h('div',{class:'slotrow'},b);
-      if(s)row.append(h('button',{class:'slotx',...F(),title:'Apagar',onclick:()=>{auInit();sfx('back');if(t.del===i){store.del(slotKey(i));t.del=0;if(!anySave()&&mode==='load'){UI.back();return}}else{t.del=i;t.over=0}UI.refresh()}},pdel?'?':'×'));
+      if(s)row.append(h('button',{class:'slotx',...F(),title:'Apagar',onclick:()=>{auInit();sfx('back');if(t.del===i){store.del(slotKey(i));if(typeof cloudDelete==='function')cloudDelete(i);t.del=0;if(!anySave()&&mode==='load'){UI.back();return}}else{t.del=i;t.over=0}UI.refresh()}},pdel?'?':'×'));
       list.append(row);
     }
     return wrap(panel(mode==='new'?'Novo jogo: escolha um espaço':'Continuar: escolha o jogo',list,
@@ -2685,6 +2829,7 @@ const SCR={
     mi('Vídeo',()=>UI.go('o-video')),mi('Controle',()=>UI.go('o-pad')),mi('Toque',()=>UI.go('o-touch')),
     mi('Teclado e mouse',()=>UI.go('o-kbm')),mi('Áudio',()=>UI.go('o-audio')),
     mi(fsEl()?'Sair da tela cheia':'Tela cheia',toggleFs),
+    typeof CLOUD!=='undefined'?mi('Conta e backup',()=>UI.go('o-conta')):null,
     UI.tmp.fsMsg?h('p',{class:'hint'},UI.tmp.fsMsg):null,
     backBtn()))},
   'o-video'(){const v=S.video;return wrap(panel('Vídeo',
@@ -2736,7 +2881,7 @@ const SCR={
   credits(){return wrap(panel('Créditos',
     h('p',null,'RESENHA & CIA é um jogo criado com Claude, da Anthropic, para o Vat.'),
     h('p',null,'Gráficos desenhados por código. Música e efeitos sintetizados no navegador.'),
-    h('p',{class:'hint'},'Versão 0.11. Habilidade 2 em todos os golpes e magias, estamina nas habilidades, bolas de terra, queimadura e tétano, coordenadas, dash mais curto e monstros compartilhados entre os jogadores.'),
+    h('p',{class:'hint'},'Versão 0.12. Habilidade 2 em todos os golpes e magias, estamina nas habilidades, bolas de terra, queimadura e tétano, coordenadas, dash mais curto e monstros compartilhados entre os jogadores.'),
     backBtn()))},
   exit(){return wrap(panel('Até logo!',
     h('p',null,'Seu progresso fica guardado neste navegador. Pode fechar esta aba quando quiser.'),
@@ -3095,6 +3240,88 @@ SCR.choice=p=>{
     p.cancel===false?null:backBtn('Voltar')));
   if(left()>0){el.classList.add('wait');setTimeout(()=>{el.classList.remove('wait');const w=el.querySelector('.wtxt');if(w)w.remove()},left()+30)}
   return el;
+};
+
+/* ===== Telas: Conta e backup ===== */
+const taEl=(t,key,ph,ro)=>{
+  const e=h('textarea',{class:'txt',rows:4,placeholder:ph||'',spellcheck:'false',autocapitalize:'off',autocomplete:'off',style:'width:100%;box-sizing:border-box;min-height:90px;font-size:13px;word-break:break-all',...F()});
+  e.value=t[key]||'';if(ro)e.readOnly=true;else e.addEventListener('input',()=>{t[key]=e.value});
+  return e;
+};
+const copyText=async(text,el)=>{
+  try{await navigator.clipboard.writeText(text);return true}catch(e){}
+  try{el.focus();el.select();return document.execCommand('copy')}catch(e){return false}
+};
+SCR['o-conta']=()=>{
+  const t=UI.tmp,cfg=cloudCfg(),u=CLOUD.user,k=[];
+  k.push(h('h3',{style:'margin:6px 0 2px'},'Conta (nuvem)'));
+  if(!cfg){
+    k.push(h('p',{class:'hint'},'Para guardar seu progresso na nuvem e carregar em qualquer aparelho, falta configurar o Firebase (gratuito). O passo a passo está na tela abaixo.'));
+    k.push(mi('Configurar o Firebase',()=>UI.go('o-fbcfg'),'gold'));
+  }else if(!u){
+    k.push(h('p',{class:'hint'},CLOUD.loading?'Conectando…':'Entre com sua conta Google para salvar e carregar seu progresso automaticamente.'));
+    k.push(mi('Entrar com Google',()=>{cloudLogin()},'gold',CLOUD.loading));
+    k.push(mi('Trocar a configuração',()=>UI.go('o-fbcfg'),'sub'));
+  }else{
+    k.push(h('p',null,'Conectado: '+(u.email||u.displayName||'conta Google')));
+    k.push(h('p',{class:'hint'},'Seu progresso é enviado sozinho enquanto você joga e carregado ao entrar.'));
+    k.push(mi(CLOUD.busy?'Sincronizando…':'Sincronizar agora',()=>{cloudSync()},'gold',CLOUD.busy));
+    k.push(mi('Sair da conta',()=>{cloudLogout()},'danger'));
+  }
+  if(CLOUD.msg)k.push(h('p',{class:'hint'},CLOUD.msg));
+  if(CLOUD.err)k.push(h('p',{class:'hint err'},CLOUD.err));
+  k.push(h('h3',{style:'margin:14px 0 2px'},'Backup por código'));
+  k.push(h('p',{class:'hint'},'Gera um texto com seus saves para guardar (notas, mensagem para você mesmo) e colar depois em qualquer aparelho.'));
+  k.push(mi('Gerar código dos meus jogos',async()=>{t.code=await packCode();t.gmsg=t.code?'':'Você ainda não tem jogos salvos.';UI.refresh()}));
+  if(t.gmsg)k.push(h('p',{class:'hint err'},t.gmsg));
+  if(t.code){
+    const out=taEl(t,'code','',true);t.outEl=out;
+    k.push(out);
+    k.push(mi('Copiar código',async()=>{const ok=await copyText(t.code,out);t.cmsg=ok?'Código copiado!':'Não consegui copiar sozinho: selecione o texto acima e copie.';UI.refresh()}));
+    k.push(mi('Baixar como arquivo',()=>{
+      try{const a=h('a',{href:URL.createObjectURL(new Blob([t.code],{type:'text/plain'})),download:'resenha-e-cia-saves.txt'});document.body.append(a);a.click();a.remove();t.cmsg='Arquivo baixado.'}catch(e){t.cmsg='Não consegui baixar. Use Copiar código.'}
+      UI.refresh()},'sub'));
+    if(t.cmsg)k.push(h('p',{class:'hint'},t.cmsg));
+  }
+  k.push(h('p',{class:'hint',style:'margin-top:12px'},'Para restaurar, cole o código aqui (ou escolha o arquivo) e toque em Importar:'));
+  const inp=taEl(t,'imp','Cole o código aqui (começa com RC1: ou RC0:)');
+  k.push(inp);
+  const file=h('input',{type:'file',accept:'.txt,text/plain',style:'display:none',onchange:async e=>{const f=e.target.files&&e.target.files[0];if(!f)return;try{t.imp=(await f.text()).trim();t.imsg='';t.conf=0}catch(er){t.imsg='Não consegui ler o arquivo.'}UI.refresh()}});
+  k.push(file);
+  k.push(mi('Escolher arquivo…',()=>file.click(),'sub'));
+  if(!t.conf)k.push(mi('Importar',async()=>{
+    t.imp=inp.value;
+    try{t.pre=await unpackCode(t.imp);t.conf=1;t.imsg=''}catch(e){t.imsg='Código inválido. Confira se copiou inteiro.';t.pre=null}
+    UI.refresh()},'gold'));
+  else{
+    const ids=Object.keys(t.pre||{});
+    k.push(h('p',{class:'hint err'},'Isto vai SUBSTITUIR o(s) jogo(s) do(s) espaço(s) '+ids.join(', ')+' deste aparelho: '+ids.map(i=>t.pre[i].name).join(', ')+'.'));
+    k.push(mi('Sim, importar',()=>{const n=applyImport(t.pre);t.conf=0;t.pre=null;t.imp='';t.imsg=n+' jogo(s) importado(s)! Veja em Continuar.';UI.refresh()},'danger'));
+    k.push(mi('Cancelar',()=>{t.conf=0;t.pre=null;UI.refresh()},'sub'));
+  }
+  if(t.imsg)k.push(h('p',{class:/inválido|Não/.test(t.imsg)?'hint err':'hint'},t.imsg));
+  k.push(backBtn());
+  return wrap(panel('Conta e backup',...k));
+};
+SCR['o-fbcfg']=()=>{
+  const t=UI.tmp,k=[];
+  k.push(h('p',{class:'hint'},'1) No site console.firebase.google.com, crie um projeto (gratuito).'));
+  k.push(h('p',{class:'hint'},'2) Authentication → Começar → Google → Ativar. Em Settings → Authorized domains, adicione o endereço do jogo (ex.: vatgamer530.github.io).'));
+  k.push(h('p',{class:'hint'},'3) Firestore Database → Criar banco de dados (modo produção).'));
+  k.push(h('p',{class:'hint'},'4) Na aba Regras do Firestore, cole as regras que o Claude te passou e publique.'));
+  k.push(h('p',{class:'hint'},'5) Engrenagem → Configurações do projeto → Seus apps → Web (</>) → copie o trecho firebaseConfig e cole abaixo.'));
+  k.push(taEl(t,'cfg','Cole aqui o firebaseConfig'));
+  k.push(mi('Salvar configuração',()=>{
+    const c=parseCfg(t.cfg);
+    if(!c){t.cm='Não entendi. Cole o trecho inteiro, com apiKey, authDomain e projectId.';UI.refresh();return}
+    jset('vl.fbcfg',c);
+    t.cm=CLOUD.ready?'Salvo! Feche e abra o jogo de novo para valer.':'Configuração salva!';
+    if(!CLOUD.ready)cloudInit();
+    UI.refresh()},'gold'));
+  if(cloudCfg())k.push(mi('Apagar configuração',()=>{store.del('vl.fbcfg');t.cm='Configuração apagada.';UI.refresh()},'danger'));
+  if(t.cm)k.push(h('p',{class:/Não/.test(t.cm)?'hint err':'hint'},t.cm));
+  k.push(backBtn());
+  return wrap(panel('Configurar o Firebase',...k));
 };
 
 </script>
