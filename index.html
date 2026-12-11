@@ -684,10 +684,10 @@ function faceDir(e,ux,uy){
 }
 function setMap(id,x,y,dir){
   const m=MAPS[id];if(!m)return;
-  G.map=m;G.id=id;G.warpArm=false;
+  G.map=m;G.id=id;G.warpArm=false;if(id==='mina')G.flags.minaVisited=1;if(G.slip&&(m.nc||m.nr)){G.slip=null;toast('Você desceu do chinelo.')}
   G.p=newMover(x,y,dir);G.p.lx=-1;G.p.ly=-1;
   G.npcs=m.npcs.map(n=>({...newMover(n.x,n.y,n.dir),id:n.id,name:(n.alt&&G.flags[n.alt[0]]?n.alt[1]:n.name),act:n.act,sil:!!(n.sil&&!G.flags.pers),look:normLook(n.look),hc:{x:n.x*TS+8,y:n.y*TS+BY+BH/2},tgt:null,wander:n.wander,lines:n.lines,quest:n.quest,shop:n.shop,smith:n.smith,mentor:n.mentor,tmr:1+Math.random()*3}));
-  G.proj=[];G.walls=[];G.vfx=[];G.balls=[];G.roots=[];G.sched=[];G.stick=null;G.slam=null;G.spin=null;G.chan=null;G.wEnd=0;G.ww=false;G.lastLand=null;G.mobs=(typeof netSharedAt==='function'&&netSharedAt(id))?[]:mapMobs(m);G.fx=[];G.resp=[];G.swing=0;G.inv=Math.max(G.inv,0.9);
+  G.proj=[];G.walls=[];G.vfx=[];G.balls=[];G.roots=[];G.sched=[];G.stick=null;G.slam=null;G.spin=null;G.chan=null;G.wEnd=0;G.ww=false;G.lastLand=null;G.resp=[];G.mobs=(typeof netSharedAt==='function'&&netSharedAt(id))?[]:mapMobs(m);G.fx=[];G.swing=0;G.inv=Math.max(G.inv,0.9);
   music(m.music);
   const el=$('#maplabel');el.textContent=m.name;el.classList.remove('show');void el.offsetWidth;el.classList.add('show');
   if(typeof netSendNow==='function')netSendNow();
@@ -753,6 +753,11 @@ function updatePlayer(dt){
   p.moving=false;
   if(G.dashCd>0)G.dashCd-=dt;
   for(let i=G.dust.length-1;i>=0;i--){G.dust[i].t+=dt;if(G.dust[i].t>0.35)G.dust.splice(i,1)}
+  if(G.slip){
+    const lk=IN.eff('lock')?1:0,lkr=lk&&!G.slipLk;G.slipLk=lk;
+    if(G.dead||G.carried||G.thrown)slipOff(true);
+    else if(!locked&&(IN.edge.dash||IN.edge.a||IN.edge.b||IN.edge.atk||IN.edge.atk2||lkr)){IN.edge.dash=IN.edge.a=IN.edge.b=IN.edge.atk=IN.edge.atk2=0;slipOff()}
+  }
   if(IN.edge.dash){IN.edge.dash=0;if(!locked)tryDash()}
   if(!locked){
     if(IN.edge.a){IN.edge.a=0;interact()}
@@ -762,7 +767,7 @@ function updatePlayer(dt){
       p.moving=true;p.st=1+((G.t*20)|0)%2;
       if(G.dust.length<24)G.dust.push({x:p.px+8,y:p.py+15,t:0});
       if(!mv||d.left<=0.01||d.t<=-0.1)G.dash=null;
-    }else{
+    }else if(G.slip){slipMove(dt)}else{
     const v=G.dlg?{x:0,y:0}:IN.vec(),mag=Math.hypot(v.x,v.y);
     if(mag>0.001){
       const ux=v.x/mag,uy=v.y/mag,spd=(IN.eff('b')&&!m_nr()?4.0:2.6)*(G.carry?0.8:1),f=Math.max(0.5,Math.min(1,mag)),step=spd*f*TS*dt;
@@ -986,13 +991,24 @@ function drawSwing(px,py,cam,S){
     for(const o of [-5,5]){g.beginPath();g.arc(cx+d[0]*dist+px2*o,cy+d[1]*dist+py2*o,3.4,0,Math.PI*2);g.fill();g.stroke()}
     g.restore();return;
   }
-  const wp=S.w,col=wp==='Espada de Ferro'?'#e8f0ff':wp==='Espada de Madeira'?'#d9b070':wp==='Graveto'?'#b08a50':'#ffffff';
+  const wp=S.w,col=wp==='Espada de Ferro'?'#e8f0ff':wp==='Espada de Cobre'?'#e8a070':wp==='Espada de Tungstênio'?'#cfd8e8':wp==='Espada de Madeira'?'#d9b070':wp==='Graveto'?'#b08a50':'#ffffff';
   g.save();g.lineCap='round';
   for(let i=0;i<4;i++){
     const a=fa+(k-0.5)*2.4-i*0.28;
     g.globalAlpha=(1-i*0.25)*0.9;g.strokeStyle=i?'#ffffff':col;g.lineWidth=i?1.5:2.4;
     g.beginPath();g.moveTo(cx+Math.cos(a)*5,cy+Math.sin(a)*5);g.lineTo(cx+Math.cos(a)*15,cy+Math.sin(a)*15);g.stroke();
   }
+  g.restore();
+}
+function drawSlipper(px,py,cam){
+  const S=G.slip,cx=Math.round(px+8-cam.x),cy=Math.round(py+15-cam.y);
+  g.save();g.fillStyle='rgba(0,0,0,.25)';g.beginPath();g.ellipse(cx,cy+9,10,3,0,0,Math.PI*2);g.fill();
+  g.translate(cx,cy+2);g.scale(1,0.55);g.rotate(S.rot);
+  g.fillStyle='#1d2540';g.beginPath();g.ellipse(0,0,7.5,13,0,0,Math.PI*2);g.fill();
+  g.fillStyle='#f4f4f4';g.beginPath();g.ellipse(0,0,6.3,11.8,0,0,Math.PI*2);g.fill();
+  g.fillStyle='#d3d8e6';g.beginPath();g.ellipse(0,3,5,7,0,0,Math.PI*2);g.fill();
+  g.strokeStyle='#2f7de1';g.lineWidth=2.4;g.lineCap='round';g.beginPath();g.moveTo(0,-4);g.lineTo(-4.4,2);g.moveTo(0,-4);g.lineTo(4.4,2);g.stroke();
+  g.fillStyle='#1b5bb0';g.beginPath();g.arc(0,-4,1.6,0,Math.PI*2);g.fill();
   g.restore();
 }
 function drawCrack(ox,oy,f){g.save();g.strokeStyle='rgba(10,8,16,.85)';g.lineWidth=1;g.beginPath();
@@ -1163,7 +1179,7 @@ function render(){
   const blink=G.inv>0&&Math.floor(t*20)%2===0;
   ents.push({y:ppy+(G.carried?0.5:0),e:{look:G.save?normLook(G.save.look):normLook([]),dir:p.dir,st:p.st},px:ppx,py:ppy-(p.z||0),me:1,blink});
   ents.sort((a,b)=>a.y-b.y);
-  for(const o of ents){if(o.blink)continue;if(o.wall)drawWall(o.wall,cam);else if(o.mob)drawMob(o.e,o.px,o.py,cam);else drawEnt(o.e,o.px,o.py,cam)}
+  for(const o of ents){if(o.blink)continue;if(o.wall)drawWall(o.wall,cam);else if(o.mob)drawMob(o.e,o.px,o.py,cam);else{if(o.me&&G.slip)drawSlipper(o.px,o.py+(p.z||0),cam);drawEnt(o.e,o.px,o.py,cam)}}
   drawVfx(cam);
   if(G.swing>0)drawSwing(ppx,ppy,cam);
   if(G.spin)drawSpin(ppx,ppy,cam);
@@ -1196,7 +1212,10 @@ const GEAR={
   'Graveto':{t:'w',atk:1},
   'Espada Enferrujada':{t:'w',atk:2},
   'Espada de Madeira':{t:'w',atk:3},
+  'Espada de Cobre':{t:'w',atk:4},
   'Espada de Ferro':{t:'w',atk:6},
+  'Espada de Tungstênio':{t:'w',atk:9},
+  'Crucifixo':{t:'u',regen:[2,1.7]},
   'Túnica de Pano':{t:'a',def:1},
   'Armadura de Couro':{t:'a',def:3},
   'Cota de Malha':{t:'a',def:5},
@@ -1206,8 +1225,12 @@ const GEAR={
 };
 const SLOTK={w:'weapon',a:'armor',h:'helmet',b:'boots',l:'gloves',u:'amulet'};
 const SLOTN={w:'Arma',a:'Peitoral',h:'Capacete',b:'Botas',l:'Luvas',u:'Amuleto'};
-const ITEMDESC={'Picareta de Madeira':'Ferramenta de mineração. Dentro da mina o botão de Dash vira Picaretar. Quebra rochedos até o nível Pirita.','Pacote':'Um pacote lacrado do Homem de Preto. Entregue ao amigo dele na Trilha da Floresta.','Energético Sabor Energético':'Entregue ao Homem de Preto na Vila Koriki.','Chave do Celeiro':'Abre o celeiro do Nico, nos Campos Dourados.','Minério de Ferro':'Material. Ainda não tem uso.','Punhado de Borracha':'Material. Ainda não tem uso.','Poção':'Recupera 20 PV.','Tônico':'Recupera 40 PV.','Mapa':'Norte: Trilha da Floresta e, no fim, a Vila Koriki. Leste: Campos Dourados. Sul: Praia da Lagoa.'};
+const ITEMDESC={'Chinelo Gigante':'Equipe para voar sobre um chinelo gigante, muito rápido (mais devagar na água). Só quem conhece a magia do Ar usa. Qualquer botão faz você descer.','Minério de Cobalto':'Minério azul.','Minério de Cobre':'Minério alaranjado.','Minério de Ferro':'Minério de ferro. Usado na forja.','Minério de Ouro':'Minério dourado.','Minério de Tungstênio':'Minério cinza-prateado, muito duro.','Minério de Platina':'O minério mais raro.','Basalto':'Rocha escura.','Pirita':'O ouro dos tolos.','Obsidiana':'Vidro vulcânico.','Picareta de Madeira':'Ferramenta de mineração. Dentro da mina o botão de Dash vira Picaretar. Quebra rochedos até o nível Pirita.','Pacote':'Um pacote lacrado do Homem de Preto. Entregue ao amigo dele na Trilha da Floresta.','Energético Sabor Energético':'Entregue ao Homem de Preto na Vila Koriki.','Chave do Celeiro':'Abre o celeiro do Nico, nos Campos Dourados.','Punhado de Borracha':'Material. Usado para forjar o Chinelo Gigante.','Crucifixo':'Amuleto: regenera 2 de vida a cada 1,7s.','Poção':'Recupera 20 PV.','Tônico':'Recupera 40 PV.','Mapa':'Norte: Trilha da Floresta e, no fim, a Vila Koriki. Leste: Campos Dourados. Sul: Praia da Lagoa.'};
 const SHOP=[['Poção','i',10],['Túnica de Pano','g',25],['Capacete de Couro','g',30],['Botas de Couro','g',30],['Luvas de Couro','g',30],['Espada de Madeira','g',30],['Cota de Malha','g',150]];
+/* preços de venda na loja (o que não está aqui a loja não compra) */
+const SELL={'Poção':5,'Tônico':8,'Punhado de Borracha':4,'Basalto':3,'Minério de Cobalto':6,'Minério de Cobre':8,'Pirita':12,'Minério de Ferro':18,'Minério de Ouro':30,'Obsidiana':50,'Minério de Tungstênio':80,'Minério de Platina':140,
+  'Túnica de Pano':12,'Capacete de Couro':15,'Botas de Couro':15,'Luvas de Couro':15,'Armadura de Couro':40,'Cota de Malha':75,'Espada Enferrujada':8,'Espada de Madeira':15,'Espada de Cobre':45,'Espada de Ferro':80,'Espada de Tungstênio':220,
+  'Crucifixo':150,'Chinelo Gigante':60,'Picareta de Basalto':12,'Picareta de Cobalto':18,'Picareta de Cobre':24,'Picareta de Pirita':36,'Picareta de Ferro':55,'Picareta de Ouro':80,'Picareta de Obsidiana':115,'Picareta de Tungstênio':160,'Picareta de Platina':230};
 const GOLPES={punhos:{n:'Punhos',eq:'Punhos',cd:0.5,reach:1.4,wid:0.8,max:1,desc:'Golpes com as mãos. Com Luvas equipadas o dano aumenta.'},arma:{n:'Arma',eq:'Arma',cd:0.9,reach:1.9,wid:1.0,max:3,desc:'Golpes com a arma equipada. A habilidade 2 muda conforme a arma.'},
   fogo:{n:'Fogo',eq:'Magia de Fogo',cd:1.3,spell:1,desc:'Magia de Fogo: muito dano e queimadura.'},
   agua:{n:'Água',eq:'Magia de Água',cd:2,spell:1,desc:'Magia de Água: desacelera e empurra. Segure e ande sobre a água.'},
@@ -1238,7 +1261,9 @@ const A2W={
   'Graveto':{n:'Arremesso',s:'Arremesso',cd:4,cost:10,d:'Joga o graveto à frente (2x de dano; curto alcance). Ele fica no chão e volta em 10s ou quando você pisa nele. Sem o graveto, o golpe Arma fica indisponível.'},
   'Espada Enferrujada':{n:'Giro com tétano',s:'Giro tétano',cd:6,cost:15,d:'Gira duas vezes (1,5x e 2,5x de dano) e causa tétano: 2 de dano a cada 2s por 10s. Passiva: 5% de chance de o inimigo derrotado largar 15% mais pansas.'},
   'Espada de Madeira':{n:'Giro duplo',s:'Giro duplo',cd:5,cost:15,d:'Gira duas vezes: 2x de dano e depois 3x.'},
-  'Espada de Ferro':{n:'Pancada no chão',s:'Pancada',cd:3,cost:20,d:'Pula e bate no chão: 3x de dano em uma área pequena. Invulnerável durante o pulo.'}
+  'Espada de Cobre':{n:'Giro duplo',s:'Giro duplo',cd:5,cost:15,d:'Gira duas vezes: 2,2x de dano e depois 3,2x.'},
+  'Espada de Ferro':{n:'Pancada no chão',s:'Pancada',cd:3,cost:20,d:'Pula e bate no chão: 3x de dano em uma área pequena. Invulnerável durante o pulo.'},
+  'Espada de Tungstênio':{n:'Pancada no chão',s:'Pancada',cd:3,cost:20,d:'Pula e bate no chão: 3,5x de dano em uma área pequena. Invulnerável durante o pulo.'}
 };
 function abilInfo(k,i){
   const a=ABIL[k]&&ABIL[k][i];if(!a)return null;
@@ -1317,6 +1342,8 @@ function updateSta(dt){
   else if(G.sta<mx)G.sta=Math.min(mx,G.sta+mx*0.5*dt);/* 50% do total por segundo, depois de 3s sem gastar */
   if(G.stFlash>0)G.stFlash-=dt;
   if(G.map&&G.map.mine)updateOres(dt);else if(G.mineCd>0)G.mineCd-=dt;
+  if(G.slipGrace>0)G.slipGrace-=dt;
+  if(G.gear.amulet==='Crucifixo'&&!G.dead&&G.state==='play'&&G.p){G.crT=(G.crT||0)+dt;if(G.crT>=GEAR['Crucifixo'].regen[1]){G.crT=0;const st=plStats();if(G.pl.hp<st.mhp){G.pl.hp=Math.min(st.mhp,G.pl.hp+GEAR['Crucifixo'].regen[0]);hpHud();fxPop('+2',G.p.px+8,G.p.py-6,'#8cf08c',1)}}}
   stUi();
 }
 function stUi(){
@@ -1330,7 +1357,9 @@ function stUi(){
 }
 
 /* ===== Mina: rochedos de minério ===== */
-const PICKS={'Picareta de Madeira':{tier:3}};
+/* tier = maior índice de minério que a picareta quebra (0 Basalto … 8 Platina) */
+const PICKS={'Picareta de Madeira':{tier:3},'Picareta de Basalto':{tier:4},'Picareta de Cobalto':{tier:4},'Picareta de Cobre':{tier:4},'Picareta de Pirita':{tier:5},
+  'Picareta de Ferro':{tier:6},'Picareta de Ouro':{tier:6},'Picareta de Obsidiana':{tier:7},'Picareta de Tungstênio':{tier:8},'Picareta de Platina':{tier:8}};
 const pickTier=()=>{let t=-1;for(const k in PICKS)if(G.items[k]>0)t=Math.max(t,PICKS[k].tier);return t};
 function oreRoll(r){let tot=0;for(const o of ORES)tot+=o.w;let x=r()*tot;for(let i=0;i<ORES.length;i++){x-=ORES[i].w;if(x<0)return i}return 0}
 function oreAt(tx,ty){const m=G.map;if(!m||!m.ores||!inb(m,tx,ty))return null;return m.ores[tx+','+ty]||null}
@@ -1345,14 +1374,14 @@ function mineHit(){
   const tier=pickTier();
   if(tier<0){toast('Você precisa de uma picareta. Fale com o Ferreiro.');sfx('back');return true}
   const D=ORES[o.i];
-  if(o.i>tier){toast('A sua picareta não quebra '+D.n+'.');sfx('back');G.shake=Math.max(G.shake||0,0.05);return true}
+  if(o.i>tier){toast('Indestrutível');sfx('back');G.shake=Math.max(G.shake||0,0.05);return true}
   if(!useSta(4)){sfx('back');G.stFlash=0.45;return true}
   o.hp--;sfx('hit');G.vfx.push({k:'puff',x:tx*TS+8,y:ty*TS+8,t:0,life:0.25});
   if(o.hp>0)return true;
   const q=1+Math.floor(Math.random()*2);
   addItem(D.it,q);fxPop('+'+q+' '+D.it,tx*TS+8,ty*TS-2,'#ffe9a8',1.3);sfx('item');
   delete m.ores[tx+','+ty];m.t[ty][tx]=T.DD;
-  (m.oresResp=m.oresResp||[]).push({x:tx,y:ty,at:performance.now()+18000});
+  (m.oresResp=m.oresResp||[]).push({x:tx,y:ty,at:performance.now()+90000});
   return true;
 }
 function updateOres(dt){
@@ -1369,6 +1398,7 @@ function updateOres(dt){
   }
 }
 function tryDash(){
+  if(G.slip)return false;
   if(G.map&&G.map.mine)return mineHit();
   const p=G.p;if(!p||G.dash||G.dashCd>0||G.carry||G.slam)return false;
   if(G.map&&G.map.nr){sfx('back');return false}
@@ -1651,7 +1681,7 @@ function hitMob(e,atk,o,fx){
 }
 function playerAttack(ab){
   ab=ab?1:0;
-  const p=G.p,sk=curGolpe();if(!p||G.frozen||G.dlg||G.fadeDir||G.menu||G.dead||G.carried||G.thrown||G.slam)return false;
+  const p=G.p,sk=curGolpe();if(G.slipGrace>0||G.slip)return false;if(!p||G.frozen||G.dlg||G.fadeDir||G.menu||G.dead||G.carried||G.thrown||G.slam)return false;
   if(G.map&&G.map.nc){const t=performance.now();if(!G.ncT||t-G.ncT>1500){G.ncT=t;toast('Não dá para usar habilidades dentro de casa.')}sfx('back');return true}
   const k0=cdOf(sk);if(G.cdk[k0][ab]>0)return false;
   if(G.carry){toast('Suas mãos estão ocupadas! B arremessa.');setCd(sk,ab,0.6);return true}
@@ -1699,12 +1729,12 @@ function ab2(gk){
     G.proj.push({k:'stick',x:cx+ax*8,y:cy+ay*8,vx:ax*190,vy:ay*190,d:0,max:TS*4,atk:atkW*2,rot:0});
     return true;
   }
-  if(w==='Espada de Ferro'){
-    G.slam={t:0,dx:ax*8,dy:ay*8,hit:0,atk:atkW*3,w};G.ghost=Math.max(G.ghost||0,0.65);sfx('dash');G.swing=0;
+  if(w==='Espada de Ferro'||w==='Espada de Tungstênio'){
+    G.slam={t:0,dx:ax*8,dy:ay*8,hit:0,atk:atkW*(w==='Espada de Tungstênio'?3.5:3),w};G.ghost=Math.max(G.ghost||0,0.65);sfx('dash');G.swing=0;
     return true;
   }
   /* giros: Madeira e Enferrujada */
-  const rust=w==='Espada Enferrujada',m1=rust?1.5:2,m2=rust?2.5:3,col=rust?'#d9a566':'#e8c48a';
+  const rust=w==='Espada Enferrujada',cu=w==='Espada de Cobre',m1=rust?1.5:cu?2.2:2,m2=rust?2.5:cu?3.2:3,col=rust?'#d9a566':cu?'#e8a070':'#e8c48a';
   const spin=(m)=>{
     const sx=p.px+8,sy=p.py+BY+BH/2;
     G.spin={t:0,life:0.3,col};sfx('swing');
@@ -1744,10 +1774,22 @@ function killMob(e){
     const info={id:e.id,xp:e.xp,coins:e.coins,hk:Object.keys(hs[pid]),kl:L.pid===pid?1:0,oi:e.sp.once?e.sp.i:-1,w:L.pid===pid?L.w:null,gd:e.gold?1:0,x:Math.round(e.px),y:Math.round(e.py)};
     if(pid===me)rewardKill(info);else if(typeof netReward==='function')netReward(pid,info);
   }
-  if(!e.sp.once)G.resp.push({sp:e.sp,t:28+Math.random()*10});
+  if(!e.sp.once){const rt=respTime(e.id);G.resp.push({sp:e.sp,t:rt});G.deadSp=G.deadSp||{};G.deadSp[G.id+':'+e.sp.i]=Date.now()+rt*1000}
 }
 /* monstros de um mapa; os marcados 'once' (ratões do celeiro) não voltam depois de derrotados enquanto a missão do Nico está ativa */
-function mapMobs(m){return(m.mobs||[]).filter(d=>!(d.once&&G.flags['q:rato']===1&&(((G.flags.bk|0)>>d.i)&1))).map(mkMob)}
+function mapMobs(m){
+  const now=Date.now(),out=[];G.deadSp=G.deadSp||{};
+  for(const d of (m.mobs||[])){
+    if(d.once&&G.flags['q:rato']===1&&(((G.flags.bk|0)>>d.i)&1))continue;
+    const k=m.id+':'+d.i,u=G.deadSp[k];
+    if(u&&u>now){if(!d.once)G.resp.push({sp:d,t:(u-now)/1000});continue}
+    if(u)delete G.deadSp[k];
+    out.push(mkMob(d));
+  }
+  return out;
+}
+/* tempo para um monstro voltar: 50s (cristais: 2 min). Vale também ao sair e voltar do mapa. */
+const respTime=id=>id==='cristal'?120:50;
 function rewardKill(i){
   const ex=i.x,ey=i.y;
   const g=Math.max(1,Math.round(i.xp*0.6));for(const k of i.hk)if(ABIL[k])sGain(k,g);
@@ -1790,7 +1832,7 @@ function updateMobs(dt){
     for(const r of G.resp){
       if(r.t>0){rest.push(r);continue}
       const d=r.sp,far=Math.hypot(p.x-d.x,p.y-d.y)>7&&tgs.every(t=>Math.hypot(t.cx/TS-d.x,t.cy/TS-d.y)>7);
-      if(far&&!boxHitsSolid(d.x*TS+BX,d.y*TS+BY,true)&&!G.fadeDir)G.mobs.push(mkMob(d));else{r.t=3;rest.push(r)}
+      if(far&&!boxHitsSolid(d.x*TS+BX,d.y*TS+BY,true)&&!G.fadeDir){G.mobs.push(mkMob(d));if(G.deadSp)delete G.deadSp[G.id+':'+d.i]}else{r.t=3;rest.push(r)}
     }
     G.resp=rest;
   }
@@ -2290,7 +2332,7 @@ function updateSpells(dt){
     if((!held&&c.t>=0.45)||c.t>=c.max||G.dead||G.fadeDir||G.sta<=0)endChan();
   }
   if(G.wEnd>0){G.wEnd-=dt;if(G.wEnd<=0){G.wEnd=0;if(boxOnWater()&&G.lastLand){p.px=G.lastLand.px;p.py=G.lastLand.py;setTile(p);toast('Você voltou para a margem.');sfx('warp')}}}
-  G.ww=!!G.chan||G.wEnd>0;
+  G.ww=!!G.chan||G.wEnd>0||!!G.slip;
   if(!boxOnWater()&&!boxHitsSolid(p.px+BX,p.py+BY))G.lastLand={px:p.px,py:p.py};
   else if(G.ww&&Math.random()<0.15)G.vfx.push({k:'ring',x:p.px+8,y:p.py+BY+BH-1,t:0,life:0.5});
   /* efeitos */
@@ -2315,6 +2357,41 @@ function cdUi(){
     if(xr[i]._v!==v){xr[i]._v=v;xr[i].querySelector('.hc i').style.transform='scaleX('+v+')'}}
 }
 
+/* ===== Chinelo Gigante: montaria voadora (só quem conhece a magia do Ar) ===== */
+function slipOn(){
+  if(!learned('ar')){toast('Só quem conhece a magia do Ar consegue usar o Chinelo Gigante.');sfx('back');return false}
+  if(G.map&&(G.map.nc||G.map.nr)){toast('Não dá para usar o chinelo aqui.');sfx('back');return false}
+  if(G.carry||G.carried||G.thrown||G.dead||G.slam||G.dash)return false;
+  const p=G.p,d=DIRS[p.dir];G.slip={vx:d[0],vy:d[1],sp:3,rot:0,bob:0};sfx('dash');
+  toast('Você subiu no Chinelo Gigante! Qualquer botão faz você descer.');return true;
+}
+function slipOff(quiet){
+  if(!G.slip)return;
+  G.slip=null;const p=G.p;p.z=0;G.slipGrace=0.3;
+  if(boxOnWater()&&G.lastLand&&!G.wEnd&&!G.chan){p.px=G.lastLand.px;p.py=G.lastLand.py;setTile(p);toast('Você voltou para a margem.');sfx('warp')}
+  else if(!quiet)toast('Você desceu do chinelo.');
+}
+function slipMove(dt){
+  const p=G.p,S=G.slip,v=IN.vec(),mag=Math.hypot(v.x,v.y);
+  const tx=Math.floor((p.px+8)/TS),ty=Math.floor((p.py+BY+BH/2)/TS),row=G.map.t[ty],onW=!!(row&&row[tx]===T.W);
+  const vmax=onW?3.4:10,vmin=0.75;let sp=S.sp;
+  if(mag>0.05){
+    const ux=v.x/mag,uy=v.y/mag,a0=Math.atan2(S.vy,S.vx),a1=Math.atan2(uy,ux);let da=a1-a0;
+    while(da>Math.PI)da-=2*Math.PI;while(da<-Math.PI)da+=2*Math.PI;
+    const a=a0+da*Math.min(1,dt*6);S.vx=Math.cos(a);S.vy=Math.sin(a);
+    sp+=(vmax*Math.min(1,0.4+mag)-sp)*Math.min(1,dt*2.4);
+  }else sp+=(vmin-sp)*Math.min(1,dt*0.8);
+  sp=Math.max(vmin,Math.min(vmax,sp));S.sp=sp;
+  const step=sp*TS*dt,ox=p.px,oy=p.py;
+  WWALK=true;moveEnt(p,S.vx*step,S.vy*step);WWALK=false;
+  if(Math.hypot(p.px-ox,p.py-oy)<step*0.3){
+    /* bateu: o chinelo não para, então volta para outro lado */
+    const a=Math.atan2(-S.vy,-S.vx)+(Math.random()-0.5)*0.8;S.vx=Math.cos(a);S.vy=Math.sin(a);S.sp=Math.max(vmin,sp*0.5);
+  }
+  faceDir(p,S.vx,S.vy);p.ax=S.vx;p.ay=S.vy;p.moving=true;p.st=0;
+  S.rot+=dt*(4+sp*0.7);S.bob+=dt*4;p.z=7+Math.sin(S.bob)*1.5;
+}
+
 /* ===== Mapas (v0.2) ===== */
 function scatter(m,seed,base,tile,prob,okFn){
   const r=rngf(seed);
@@ -2325,7 +2402,7 @@ function scatter(m,seed,base,tile,prob,okFn){
 }
 const nearT=(m,x,y,set)=>{for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){if(inb(m,x+i,y+j)&&set.has(m.t[y+j][x+i]))return true}return false};
 const openAt=(m,x,y,t)=>{if(inb(m,x,y)&&SOLID.has(m.t[y][x])||(inb(m,x,y)&&m.t[y][x]===T.W))put(m,x,y,t||T.G)};
-const addMobs=(m,id,lv,pts,r)=>{m.mobs=m.mobs||[];for(const [x,y] of pts)m.mobs.push({id,lv,x,y,r:r||4})};
+const addMobs=(m,id,lv,pts,r)=>{m.mobs=m.mobs||[];for(const [x,y] of pts)m.mobs.push({id,lv,x,y,r:r||4,i:m.mobs.length})};
 const PATHSET=new Set([T.P,T.DR,T.FW,T.MT]);
 
 function buildMaps(){
@@ -2553,11 +2630,11 @@ function buildMaps(){
     mn.ores={};mn.oresResp=[];
     const rr=rngf(91);
     for(let y=2;y<H-2;y++)for(let x=2;x<W-2;x++){
-      if(!inRoom(x,y)||Math.hypot(x-2,y-5)<5||rg()>0.055)continue;
+      if(!inRoom(x,y)||Math.hypot(x-2,y-5)<5||rg()>0.03)continue;
       const i=oreRoll(rr);if(tryPlace(x,y,ORES[i].t))mn.ores[x+','+y]={i,hp:ORES[i].hp}}
     /* cristais: fora da sala inicial, espaçados */
     const pts=[];
-    for(let tries=0;tries<400&&pts.length<16;tries++){
+    for(let tries=0;tries<400&&pts.length<10;tries++){
       const x=2+Math.floor(rg()*(W-4)),y=2+Math.floor(rg()*(H-4));
       if(mn.t[y][x]!==T.DD||!inRoom(x,y)||x<11&&y<11||pts.some(q=>Math.hypot(q[0]-x,q[1]-y)<5))continue;pts.push([x,y])}
     addMobs(mn,'cristal',[4,7],pts,4);
@@ -2885,12 +2962,12 @@ NET.mobSync=function(dt,now){
     if(NET.shMap!==G.id){
       NET.shMap=G.id;NET.sh=sh;NET.mobMap=sh?new Map():null;
       if(sh){G.mobs=[];G.resp=[]}
-      else if(!G.mobs.length&&!G.resp.length&&(G.map.mobs||[]).length&&!G.dead)G.mobs=mapMobs(G.map);
+      else if(!G.mobs.length&&!G.resp.length&&(G.map.mobs||[]).length&&!G.dead){G.resp=[];G.mobs=mapMobs(G.map)}
     }
     else if(sh!==NET.sh){
       NET.sh=sh;clearLockSafe();
       if(sh){G.mobs=[];G.resp=[];NET.mobMap=new Map()}
-      else{NET.mobMap=null;G.mobs=mapMobs(G.map);G.resp=[]}
+      else{NET.mobMap=null;G.resp=[];G.mobs=mapMobs(G.map)}
     }
     if(NET.sh&&NET.mobMap){
       const k=1-Math.exp(-dt*14);
@@ -2937,7 +3014,7 @@ async function netJoin(code,host){
   });
 }
 async function netLeave(){
-  if(NET.sh&&!NET.host&&G.map&&G.state==='play'){G.mobs=mapMobs(G.map);G.resp=[]}
+  if(NET.sh&&!NET.host&&G.map&&G.state==='play'){G.resp=[];G.mobs=mapMobs(G.map)}
   NET.sh=false;NET.shMap=null;NET.mobMap=null;NET.hitQ=[];G.fxOut=null;
   const p=NET.peer;NET.peer=null;NET.room=null;NET.conn=false;NET.host=false;NET.hc=null;NET.conns.clear();NET.players.clear();NET.code='';NET.say=null;NET.id='';G.remote.clear();dropCarry();G.thOut=null;
   if(p){try{p.destroy()}catch(e){}}
@@ -3149,7 +3226,7 @@ function startGame(slot,save,isNew){
    fixSlots()}
   migV13();
   {const st=plStats();G.pl.hp=+save.hp>0?Math.min(Math.floor(+save.hp),st.mhp):st.mhp}
-  G.mobs=[];G.fx=[];G.resp=[];G.dead=false;G.inv=0;G.cdk={};G.cdm={};G.hbT=0;G.sta=stamMax();G.staIdle=0;G.dash=null;G.dust=[];G.dashCd=0;G.balls=[];G.roots=[];G.sched=[];G.stick=null;G.slam=null;G.spin=null;G.ghost=0;G.lock=null;G.lkH=0;G.lkDone=0;G.swing=0;G.hf=0;dropCarry();G.thOut=null;
+  G.mobs=[];G.fx=[];G.resp=[];G.deadSp={};G.dead=false;G.inv=0;G.cdk={};G.cdm={};G.hbT=0;G.sta=stamMax();G.staIdle=0;G.dash=null;G.dust=[];G.dashCd=0;G.balls=[];G.roots=[];G.sched=[];G.stick=null;G.slam=null;G.spin=null;G.ghost=0;G.lock=null;G.lkH=0;G.lkDone=0;G.swing=0;G.hf=0;dropCarry();G.thOut=null;
   G.state='play';document.body.classList.add('play');
   const id=MAPS[save.map]?save.map:'town',sp=MAPS[id].spawn;
   let x=ci(save.x,MAPS[id].w),y=ci(save.y,MAPS[id].h);
@@ -3255,7 +3332,7 @@ const SCR={
         mi('Opções',()=>UI.go('options')),
         mi('Créditos',()=>UI.go('credits')),
         mi('Sair',()=>UI.go('exit'))),
-      h('div',{class:'foot'},'Versão 0.15'));
+      h('div',{class:'foot'},'Versão 0.16'));
     return w;
   },
   slots({mode}){
@@ -3367,7 +3444,7 @@ const SCR={
   credits(){return wrap(panel('Créditos',
     h('p',null,'RESENHA & CIA é um jogo criado com Claude, da Anthropic, para o Vat.'),
     h('p',null,'Gráficos desenhados por código. Música e efeitos sintetizados no navegador.'),
-    h('p',{class:'hint'},'Versão 0.15. Mina com minérios e cristais, missão do Ferreiro, Picareta, golpes visíveis entre jogadores, novos status e muito mais.'),
+    h('p',{class:'hint'},'Versão 0.16. Forja com minigame, vendas na loja, picaretas por minério, Crucifixo, Chinelo Gigante, respawn por tempo e muito mais.'),
     backBtn()))},
   exit(){return wrap(panel('Até logo!',
     h('p',null,'Seu progresso fica guardado neste navegador. Pode fechar esta aba quando quiser.'),
@@ -3513,10 +3590,10 @@ window.__vl={G,S,UI,NET,IN,MAPS,startGame,getSlot};
 
 /* ===== Telas do RPG: inventário, missões, loja ===== */
 const sectionTitle=t=>h('h3',{class:'sec'},t);
-const gearDesc=n=>{const x=GEAR[n];return x.t==='w'?'+'+x.atk+' ataque':'+'+x.def+' defesa'+(x.fist?', +'+x.fist+' nos punhos':'')};
+const gearDesc=n=>{const x=GEAR[n];return x.regen?'Regenera '+x.regen[0]+' de vida a cada '+String(x.regen[1]).replace('.',',')+'s':x.t==='w'?'+'+x.atk+' ataque':'+'+x.def+' defesa'+(x.fist?', +'+x.fist+' nos punhos':'')};
 
 /* ---- ícones em pixels (16x16) ---- */
-const MAT=[['Madeira','#d9a566','#8a5a2b'],['Ferro','#dfe5f2','#7b88a8'],['Graveto','#b88a55','#6b4a28'],['Pano','#ece4cc','#a89c78'],['Enferrujada','#c9884a','#7a4a22'],['Couro','#b97a40','#6e4420'],['Malha','#b4bdcf','#6c7890']];
+const MAT=[['Madeira','#d9a566','#8a5a2b'],['Cobre','#e8a070','#9a5a2a'],['Tungstênio','#cdd6e6','#4a5468'],['Ferro','#dfe5f2','#7b88a8'],['Graveto','#b88a55','#6b4a28'],['Pano','#ece4cc','#a89c78'],['Enferrujada','#c9884a','#7a4a22'],['Couro','#b97a40','#6e4420'],['Malha','#b4bdcf','#6c7890']];
 function matCols(n){if(n)for(const [k,a,b] of MAT)if(n.includes(k))return[a,b];return['#cfd6e6','#7b88a8']}
 function iconRects(kind,name,c1,c2){
   const R=[];
@@ -3540,11 +3617,19 @@ function iconRects(kind,name,c1,c2){
     case 'agua':R.push([7,2,2,3,'#6ab8ff'],[6,5,4,3,'#6ab8ff'],[4,8,8,6,'#3b82d6'],[6,9,2,2,'#cfe9ff']);break;
     case 'terra':R.push([2,9,12,5,'#8a6a44'],[3,5,10,5,'#a98a5c'],[5,3,6,3,'#c4a470'],[4,11,3,1,'#5a4028'],[9,7,1,3,'#5a4028']);break;
     case 'ar':R.push([2,4,9,2,'#cfeeff'],[9,3,4,2,'#cfeeff'],[3,8,10,2,'#9fd8f5'],[11,7,3,2,'#9fd8f5'],[2,12,7,2,'#cfeeff']);break;
+    case 'u':R.push([6,1,4,1,'#c9a24a'],[7,2,2,12,'#f0c040'],[3,5,10,2,'#f0c040'],[7,3,1,10,'#fff0a8'],[4,5,2,1,'#fff0a8'],[7,13,2,1,'#b8862a']);break;
+    case 'slipper':R.push([5,1,6,2,'#f4f4f4'],[4,3,8,9,'#f4f4f4'],[5,12,6,3,'#f4f4f4'],[4,10,8,2,'#cfd4e0'],[7,5,2,3,'#2f7de1'],[5,7,2,2,'#2f7de1'],[9,7,2,2,'#2f7de1'],[7,4,2,2,'#1b5bb0']);break;
     case 'key':R.push([2,2,6,6,'#f0c040'],[4,4,2,2,'#1d2540'],[7,7,7,2,'#d9a62e'],[11,9,2,3,'#d9a62e'],[13,9,1,2,'#d9a62e'],[3,3,2,1,'#fff0a8'],[8,10,1,1,'#a8761a']);break;
     case 'rubber':R.push([3,8,10,6,'#3f3a4c'],[4,5,8,4,'#4c4660'],[6,3,4,3,'#5a5470'],[5,6,2,1,'#a8a2c0'],[9,10,3,1,'#2c2838'],[4,12,3,1,'#2c2838']);break;
     case 'ore':{const o=ORES.find(q=>q.it===name),c=o?o.c:['#555','#999','#ddd'];
       R.push([3,6,10,8,'#5e5a6c'],[4,4,8,3,'#77728a'],[2,9,2,4,'#5e5a6c'],[5,6,3,3,c[1]],[9,8,3,3,c[1]],[5,10,2,2,c[0]],[10,5,2,2,c[0]],[5,6,1,1,c[2]],[9,8,1,1,c[2]],[10,5,1,1,c[2]]);break}
-    case 'pick':for(let i=0;i<9;i++)R.push([3+i,13-i,2,2,'#9a6a3a']);R.push([6,2,8,2,'#d3d8e4'],[11,2,3,6,'#d3d8e4'],[6,4,2,1,'#8a93a8'],[13,6,1,3,'#8a93a8']);break;
+    case 'pick':{const mt=name.replace('Picareta de ',''),o=ORES.find(q=>q.n===mt);
+      const hd=o?o.c[1]:'#b98a4e',dk=o?o.c[0]:'#7a5428',lt=o?o.c[2]:'#e0b878';
+      for(let i=0;i<9;i++)R.push([2+i,13-i,2,2,'#7a4e22'],[2+i,13-i,1,1,'#a8733a']);
+      /* cabeça em arco */
+      [[3,5],[4,4],[5,3],[7,2],[9,2],[11,3],[12,4],[13,5],[13,7],[13,9]].forEach(q=>R.push([q[0],q[1],2,2,hd]));
+      R.push([5,2,2,1,dk],[11,2,2,1,dk],[13,11,2,1,dk],[2,5,1,2,dk],[7,4,4,1,dk],[11,5,1,3,dk],[7,2,3,1,lt],[4,4,1,1,lt],[5,3,1,1,lt]);
+      if(!o)R.push([8,3,1,1,'#8a5a2b'],[10,4,1,1,'#8a5a2b'],[12,6,1,1,'#8a5a2b']);break}
     case 'none':R.push([4,4,8,8,'#cfd6e6'],[5,7,6,2,'#7b88a8']);break;
     default:R.push([4,4,8,8,c1]);
   }
@@ -3557,7 +3642,7 @@ function mkIcon(kind,name,cls){
   for(const [x,y,w,hh,col] of R){c.fillStyle=col;c.fillRect(x,y,w,hh)}
   return cv;
 }
-const itemKind=n=>GEAR[n]?GEAR[n].t:n==='Poção'?'potion':n==='Tônico'?'tonic':n==='Mapa'?'map':n==='Chave do Celeiro'?'key':n==='Punhado de Borracha'?'rubber':n==='Picareta de Madeira'?'pick':ORES.some(o=>o.it===n)?'ore':'gen';
+const itemKind=n=>GEAR[n]?GEAR[n].t:n==='Poção'?'potion':n==='Tônico'?'tonic':n==='Mapa'?'map':n==='Chave do Celeiro'?'key':n==='Chinelo Gigante'?'slipper':n==='Punhado de Borracha'?'rubber':/^Picareta/.test(n)?'pick':ORES.some(o=>o.it===n)?'ore':'gen';
 const bar=(v,m,cls,txt)=>h('span',{class:'bar '+cls},h('i',{style:'width:'+Math.max(0,Math.min(100,v/m*100))+'%'}),h('em',null,txt));
 
 /* ---- Inventário ---- */
@@ -3578,7 +3663,8 @@ SCR.inv=()=>{
   const it=items.find(x=>x.name===sel);let info;
   if(it){
     const act=it.gear?h('button',{class:'seg',...F(),onclick:()=>{auInit();equip(it.name);UI.refresh()}},it.eq?'Remover':'Equipar')
-      :HEAL[it.name]?h('button',{class:'seg',...F(),onclick:()=>{auInit();useItem(it.name);UI.refresh()}},'Usar'):null;
+      :HEAL[it.name]?h('button',{class:'seg',...F(),onclick:()=>{auInit();useItem(it.name);UI.refresh()}},'Usar')
+      :it.name==='Chinelo Gigante'?h('button',{class:'seg',...F(),onclick:()=>{auInit();if(G.slip){slipOff();UI.refresh()}else if(slipOn())UI.clear();else UI.refresh()}},G.slip?'Descer':'Equipar'):null;
     info=h('div',{class:'info'},h('div',{class:'it'},h('b',null,it.name+(it.gear?'':'  x'+it.qty)),h('span',{class:'sub2'},it.gear?gearDesc(it.name):(ITEMDESC[it.name]||''))),act);
   }else info=h('div',{class:'info'},h('span',{class:'sub2'},'Escolha um item da grade para ver os detalhes.'));
   const cv=document.createElement('canvas');cv.width=16;cv.height=20;cv.className='pc';
@@ -3712,10 +3798,14 @@ SCR.status=()=>{
     backBtn()));
 };
 SCR.status.sp=1;
-SCR.shop=()=>{
-  return wrap(panel('Loja do Zé',
-    h('p',null,'Suas pansas: '+G.coins),
-    h('div',null,SHOP.map(([name,kind,price])=>{
+SCR.shop=(p)=>{
+  const t=UI.tmp;if(!t.init){t.init=1;Object.assign(t,p||{})}const sell=t.tab===1;
+  const tabs=h('div',{class:'row',style:'gap:8px'},
+    h('button',{class:'seg'+(sell?'':' on'),...F(),style:'flex:1',onclick:()=>{auInit();sfx('ok');t.tab=0;UI.refresh()}},'Comprar'),
+    h('button',{class:'seg'+(sell?' on':''),...F(),style:'flex:1',onclick:()=>{auInit();sfx('ok');t.tab=1;UI.refresh()}},'Vender'));
+  let body;
+  if(!sell){
+    body=h('div',null,SHOP.map(([name,kind,price])=>{
       const has=kind==='g'&&G.gear.owned.includes(name);
       return h('div',{class:'row'},
         h('span',{class:'shopi'},mkIcon(itemKind(name),name,'big'),h('span',null,name,h('span',{class:'sub2'},kind==='g'?gearDesc(name)+' · '+price+' pansas':(ITEMDESC[name]||'')+' · '+price+' pansas'))),
@@ -3727,18 +3817,109 @@ SCR.shop=()=>{
               if(G.coins<price){toast('Pansas insuficientes.')}
               else{G.coins-=price;if(kind==='g')addGear(name);else addItem(name,1);sfx('item');toast('Você comprou '+name+'!');autoSave(true)}
             }
-            UI.go('shop');
+            UI.go('shop',{tab:0});
           });
         }},has?'Comprado':'Comprar'));
-    })),
-    backBtn('Sair da loja')));
+    }));
+  }else{
+    const rows=[];
+    for(const k of Object.keys(G.items))if(G.items[k]>0&&SELL[k])rows.push({n:k,q:G.items[k],g:0});
+    for(const n of G.gear.owned)if(SELL[n]){const eq=G.gear[SLOTK[GEAR[n].t]]===n;rows.push({n,q:1,g:1,eq})}
+    body=h('div',null,rows.length?rows.map(r=>{
+      const price=SELL[r.n],valuable=r.g||/^Picareta/.test(r.n)||r.n==='Chinelo Gigante';
+      const doSell=(q,vc)=>{
+        if(r.g){const i=G.gear.owned.indexOf(r.n);if(i<0)return;G.gear.owned.splice(i,1)}
+        else{if((G.items[r.n]||0)<q)return;G.items[r.n]-=q;if(G.items[r.n]<=0)delete G.items[r.n]}
+        G.coins+=price*q;sfx('item');toast('Vendido: '+(q>1?q+' ':'')+r.n+' por '+price*q+' pansas.');autoSave(true);hpHud();if(vc)UI.go('shop',{tab:1});else UI.refresh();
+      };
+      return h('div',{class:'row'},
+        h('span',{class:'shopi'},mkIcon(itemKind(r.n),r.n,'big'),h('span',null,r.n+(r.g?'':'  x'+r.q),h('span',{class:'sub2'},price+' pansas cada'+(r.eq?' · equipado (remova antes de vender)':'')))),
+        h('span',{style:'display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end'},
+          h('button',{class:'seg',style:'min-width:70px',...F(),disabled:!!r.eq,onclick:()=>{auInit();
+            if(valuable)choose('Vender '+r.n+' por '+price+' pansas?',['Sim, vender','Não'],i=>{if(i===0)doSell(1,1);else UI.go('shop',{tab:1})});
+            else doSell(1)}},'Vender'),
+          !r.g&&r.q>1?h('button',{class:'seg',style:'min-width:70px',...F(),onclick:()=>{auInit();doSell(r.q)}},'Tudo ('+price*r.q+')'):null));
+    }):h('p',{class:'hint'},'Você não tem nada que a loja compre. Minérios, borracha e equipamentos sobrando podem ser vendidos aqui.'));
+  }
+  return wrap(panel('Loja do Zé',h('p',null,'Suas pansas: '+G.coins),tabs,body,backBtn('Sair da loja')));
 };
 
+/* ---- Forja do Ferreiro (v0.16) ---- */
+const PICKCOST=[['Basalto',5,20],['Cobalto',5,30],['Cobre',5,40],['Pirita',5,60],['Ferro',5,90],['Ouro',4,130],['Obsidiana',4,190],['Tungstênio',3,270],['Platina',3,380]];
+const FORGE={
+  itens:[
+    {n:'Crucifixo',gear:1,mat:{'Minério de Ferro':5,'Minério de Tungstênio':2,'Minério de Cobalto':1},coins:0,d:'Amuleto: regenera 2 de vida a cada 1,7s.'},
+    {n:'Chinelo Gigante',mat:{'Punhado de Borracha':20},coins:0,d:'Item: com a magia do Ar, voa muito rápido sobre um chinelo (mais devagar na água).'}],
+  picaretas:PICKCOST.map(([m,q,c])=>{const o=ORES.find(x=>x.n===m),n='Picareta de '+m;
+    return{n,mat:{[o.it]:q},coins:c,d:'Quebra rochedos até '+ORES[PICKS[n].tier].n+'.'}}),
+  armas:[
+    {n:'Espada de Cobre',gear:1,mat:{'Minério de Cobre':10},coins:90},
+    {n:'Espada de Ferro',gear:1,mat:{'Minério de Ferro':10},coins:180},
+    {n:'Espada de Tungstênio',gear:1,mat:{'Minério de Tungstênio':10},coins:400}],
+  armaduras:[]};
+const forgeHas=r=>r.gear?G.gear.owned.includes(r.n):(G.items[r.n]||0)>0;
+const forgeCan=r=>!forgeHas(r)&&G.coins>=r.coins&&Object.keys(r.mat).every(k=>(G.items[k]||0)>=r.mat[k]);
 SCR.smith=()=>wrap(panel('Ferreiro',
   h('p',null,'O que você quer fazer?'),
-  mi('Forjar (em breve)',()=>{toast('Forjar: em breve!')},'sub'),
+  G.flags.minaVisited?mi('Forjar',()=>UI.go('forge',{tab:0}),'gold'):mi('Forjar (bloqueado)',()=>{toast('A forja ainda está fria. Quem sabe depois que você conhecer a mina.')},'sub'),
   mi('Golpes',()=>UI.go('golpes')),
   backBtn('Sair')));
+SCR.forge=(p)=>{
+  const t=UI.tmp;if(!t.init){t.init=1;Object.assign(t,p||{})}const tab=t.tab||0,names=['Itens','Picaretas','Armas e Armaduras'];
+  const tabs=h('div',{class:'row',style:'gap:6px'},names.map((nm,i)=>h('button',{class:'seg'+(tab===i?' on':''),...F(),style:'flex:1;font-size:.85em',onclick:()=>{auInit();sfx('ok');t.tab=i;UI.refresh()}},nm)));
+  const card=r=>{
+    const has=forgeHas(r),can=forgeCan(r);
+    const mats=Object.keys(r.mat).map(k=>h('span',{style:'display:block;color:'+((G.items[k]||0)>=r.mat[k]?'#8cf08c':'#ff9a8a')},(G.items[k]||0)+'/'+r.mat[k]+' '+k));
+    return h('div',{class:'row'},
+      h('span',{class:'shopi'},mkIcon(itemKind(r.n),r.n,'big'),h('span',null,r.n,h('span',{class:'sub2'},r.gear&&!r.d?gearDesc(r.n):(r.d||'')),h('span',{class:'sub2'},mats,r.coins?h('span',{style:'display:block;color:'+(G.coins>=r.coins?'#8cf08c':'#ff9a8a')},G.coins+'/'+r.coins+' pansas'):null))),
+      h('button',{class:'seg',style:'min-width:86px',...F(),disabled:has||!can,onclick:()=>{auInit();UI.go('forgeGame',{r,n:0,hits:0,res:null,log:[]})}},has?'Já tem':'Forjar'));
+  };
+  let body;
+  if(tab===0)body=h('div',null,FORGE.itens.map(card));
+  else if(tab===1)body=h('div',null,h('p',{class:'hint'},'Cada picareta quebra rochedos até um certo minério. Os que ela não alcança aparecem como indestrutíveis.'),FORGE.picaretas.map(card));
+  else body=h('div',null,sectionTitle('Armas'),FORGE.armas.map(card),sectionTitle('Armaduras'),FORGE.armaduras.length?FORGE.armaduras.map(card):h('p',{class:'hint'},'Nada por enquanto.'));
+  return wrap(panel('Forja',h('p',null,'Suas pansas: '+G.coins),tabs,body,backBtn()));
+};
+/* minigame: 3 marteladas, acertar a zona verde em pelo menos 2 */
+SCR.forgeGame=(pp)=>{
+  const p=UI.tmp;if(!p.init){p.init=1;Object.assign(p,pp||{})}const r=p.r;
+  if(p.res!==null){
+    const ok=p.res;
+    return wrap(panel(ok?'Forja concluída!':'A peça rachou…',
+      h('p',null,ok?'Você forjou '+r.n+'! ('+p.hits+' de 3 marteladas certeiras)':'Só '+p.hits+' de 3 marteladas acertaram. O metal esfriou, mas nada foi gasto.'),
+      !ok&&forgeCan(r)?mi('Tentar de novo',()=>{Object.assign(p,{n:0,hits:0,res:null,z:null,log:[]});UI.refresh()},'gold'):null,
+      backBtn('Voltar à forja')));
+  }
+  if(p.z==null||p.zn!==p.n){p.zn=p.n;p.z=0.25+Math.random()*0.5;p.w=Math.max(0.14,0.24-0.04*p.n)}
+  p.tok=(p.tok||0)+1;const tok=p.tok;
+  const strike=()=>{
+    auInit();const d=Math.abs((p.pos||0)-p.z),hit=d<=p.w/2;
+    p.log.push(hit);if(hit)p.hits++;p.n++;sfx(hit?'hit':'back');
+    if(p.n>=3){
+      p.res=p.hits>=2;
+      if(p.res&&forgeCan(r)){
+        for(const k in r.mat){G.items[k]-=r.mat[k];if(G.items[k]<=0)delete G.items[k]}
+        G.coins-=r.coins;if(r.gear)addGear(r.n);else addItem(r.n,1);
+        sfx('item');toast('Você forjou '+r.n+'!');autoSave(true);hpHud();
+      }else if(p.res)p.res=false;
+    }
+    UI.refresh();
+  };
+  const bar=h('div',{style:'position:relative;height:30px;background:#1d2540;border-radius:8px;overflow:hidden;margin:14px 0;border:2px solid #3a4670'},
+    h('div',{style:'position:absolute;top:0;bottom:0;left:'+((p.z-p.w/2)*100)+'%;width:'+(p.w*100)+'%;background:#3fbf5a'}),
+    h('div',{id:'fgm',style:'position:absolute;top:0;bottom:0;width:6px;margin-left:-3px;background:#fff;left:0'}));
+  setTimeout(()=>{
+    p.t0=performance.now();
+    const tick=()=>{const el=document.getElementById('fgm');if(!el||p.tok!==tok||UI.tmp!==p)return;
+      const pos=(Math.sin((performance.now()-p.t0)/1000*(2.6+p.n*1.0)-Math.PI/2)+1)/2;p.pos=pos;el.style.left=(pos*100)+'%';requestAnimationFrame(tick)};
+    requestAnimationFrame(tick)},0);
+  return wrap(panel('Forjando '+r.n,
+    h('p',null,'Aperte MARTELAR quando a barrinha estiver na zona verde. Acerte 2 de 3 marteladas.'),
+    h('p',{class:'hint'},'Martelada '+(p.n+1)+' de 3   '+p.log.map(x=>x?'✔':'✘').join(' ')),
+    bar,
+    h('button',{class:'mi gold','data-first':1,style:'font-size:1.2em;padding:16px',...F(),onclick:strike},'MARTELAR!'),
+    h('button',{class:'mi sub',...F(),onclick:()=>{auInit();UI.back()}},'Desistir')));
+};
 SCR.imara=p=>wrap(panel('Mestra Imara',
   h('p',null,'O que você deseja?'),
   mi('Equipar magia',()=>UI.go('magias')),
