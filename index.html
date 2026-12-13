@@ -1331,6 +1331,24 @@ const GEAR={
   'Pedra Filosofal':{t:'u',magiaDmg:15,alqCd:20},
   'Café':{t:'u',spd:10,sta:5},
   'Túnica de Pano':{t:'a',def:1},
+  'Capacete de Basalto':{t:'h',def:1},
+  'Botas de Basalto':{t:'b',def:0.8},
+  'Capacete de Cobalto':{t:'h',def:1.2},
+  'Botas de Cobalto':{t:'b',def:1},
+  'Capacete de Cobre':{t:'h',def:1.5},
+  'Botas de Cobre':{t:'b',def:1.2},
+  'Capacete de Pirita':{t:'h',def:2},
+  'Botas de Pirita':{t:'b',def:1.6},
+  'Capacete de Ferro':{t:'h',def:2.5},
+  'Botas de Ferro':{t:'b',def:2},
+  'Capacete de Ouro':{t:'h',def:2.8},
+  'Botas de Ouro':{t:'b',def:2.2},
+  'Capacete de Obsidiana':{t:'h',def:3.3},
+  'Botas de Obsidiana':{t:'b',def:2.6},
+  'Capacete de Tungstênio':{t:'h',def:4},
+  'Botas de Tungstênio':{t:'b',def:3.2},
+  'Capacete de Platina':{t:'h',def:5},
+  'Botas de Platina':{t:'b',def:4},
   'Armadura de Couro':{t:'a',def:3},
   'Armadura de Basalto':{t:'a',def:2},
   'Armadura de Cobalto':{t:'a',def:2.5},
@@ -1357,7 +1375,7 @@ const ITEMDESC={'Chinelo Gigante':'Equipe para voar sobre um chinelo gigante, mu
 const SHOP=[['Poção','i',10],['Túnica de Pano','g',25],['Capacete de Couro','g',30],['Botas de Couro','g',30],['Luvas de Couro','g',30],['Espada de Madeira','g',30],['Cota de Malha','g',150]];
 /* preços de venda na loja (o que não está aqui a loja não compra) */
 const SELL={'Poção':5,'Tônico':8,'Punhado de Borracha':4,'Basalto':3,'Minério de Cobalto':6,'Minério de Cobre':8,'Pirita':12,'Minério de Ferro':18,'Minério de Ouro':30,'Obsidiana':50,'Minério de Tungstênio':80,'Minério de Platina':140,
-  'Túnica de Pano':12,'Capacete de Couro':15,'Botas de Couro':15,'Luvas de Couro':15,'Armadura de Couro':40,'Cota de Malha':75,'Espada Enferrujada':8,'Espada de Madeira':15,'Espada de Basalto':25,'Espada de Cobalto':35,'Espada de Cobre':45,'Espada de Pirita':60,'Espada de Ferro':80,'Espada de Ouro':130,'Espada de Obsidiana':180,'Espada de Tungstênio':220,'Espada de Platina':330,'Armadura de Basalto':30,'Armadura de Cobalto':40,'Armadura de Cobre':55,'Armadura de Pirita':75,'Armadura de Ferro':110,'Armadura de Ouro':170,'Armadura de Obsidiana':240,'Armadura de Tungstênio':300,'Armadura de Platina':450,
+  'Túnica de Pano':12,'Capacete de Couro':15,'Botas de Couro':15,'Luvas de Couro':15,'Armadura de Couro':40,'Cota de Malha':75,'Espada Enferrujada':8,'Espada de Madeira':15,'Espada de Basalto':25,'Espada de Cobalto':35,'Espada de Cobre':45,'Espada de Pirita':60,'Espada de Ferro':80,'Espada de Ouro':130,'Espada de Obsidiana':180,'Espada de Tungstênio':220,'Espada de Platina':330,'Capacete de Basalto':15,'Botas de Basalto':12,'Capacete de Cobalto':20,'Botas de Cobalto':16,'Capacete de Cobre':25,'Botas de Cobre':22,'Capacete de Pirita':35,'Botas de Pirita':30,'Capacete de Ferro':50,'Botas de Ferro':42,'Capacete de Ouro':75,'Botas de Ouro':60,'Capacete de Obsidiana':100,'Botas de Obsidiana':85,'Capacete de Tungstênio':130,'Botas de Tungstênio':110,'Capacete de Platina':190,'Botas de Platina':160,'Armadura de Basalto':30,'Armadura de Cobalto':40,'Armadura de Cobre':55,'Armadura de Pirita':75,'Armadura de Ferro':110,'Armadura de Ouro':170,'Armadura de Obsidiana':240,'Armadura de Tungstênio':300,'Armadura de Platina':450,
   'Crucifixo':150,'Chinelo Gigante':60,'Picareta de Basalto':12,'Picareta de Cobalto':18,'Picareta de Cobre':24,'Picareta de Pirita':36,'Picareta de Ferro':55,'Picareta de Ouro':80,'Picareta de Obsidiana':115,'Picareta de Tungstênio':160,'Picareta de Platina':230};
 const GOLPES={punhos:{n:'Punhos',eq:'Punhos',cd:0.5,reach:1.4,wid:0.8,max:1,desc:'Golpes com as mãos. Com Luvas equipadas o dano aumenta.'},arma:{n:'Arma',eq:'Arma',cd:0.9,reach:1.9,wid:1.0,max:3,desc:'Golpes com a arma equipada. A habilidade 2 muda conforme a arma.'},
   fogo:{n:'Fogo',eq:'Magia de Fogo',cd:1.3,spell:1,desc:'Magia de Fogo: muito dano e queimadura.'},
@@ -4703,7 +4721,7 @@ const SCR={
         mi('Opções',()=>UI.go('options')),
         mi('Créditos',()=>UI.go('credits')),
         mi('Sair',()=>UI.go('exit'))),
-      h('div',{class:'foot'},'Versão 0.21'));
+      h('div',{class:'foot'},'Versão 0.22'));
     return w;
   },
   slots({mode}){
@@ -4818,7 +4836,7 @@ const SCR={
   credits(){return wrap(panel('Créditos',
     h('p',null,'RESENHA & CIA é um jogo criado com Claude, da Anthropic, para o Vat.'),
     h('p',null,'Gráficos desenhados por código. Música e efeitos sintetizados no navegador.'),
-    h('p',{class:'hint'},'Versão 0.21. Forja em etapas, equipamentos visíveis, Pedra Filosofal e Café. Sala Fantasma na mina, Fantasmas (novo golpe), campo de futebol reformado e mais ajustes.'),
+    h('p',{class:'hint'},'Versão 0.22. Forja com escolha de minério e contagem entre etapas. Sala Fantasma na mina, Fantasmas (novo golpe), campo de futebol reformado e mais ajustes.'),
     backBtn()))},
   exit(){return wrap(panel('Até logo!',
     h('p',null,'Seu progresso fica guardado neste navegador. Pode fechar esta aba quando quiser.'),
@@ -5290,7 +5308,10 @@ SCR.forge=(p)=>{
   if(tab===0)body=h('div',null,FORGE.itens.map(card));
   else if(tab===1)body=h('div',null,h('p',{class:'hint'},'Cada picareta quebra rochedos até um certo minério. Os que ela não alcança aparecem como indestrutíveis.'),FORGE.picaretas.map(card));
   else if(tab===2)body=h('div',null,h('p',{class:'hint'},'Funda, martele e resfrie. Quanto melhor a forja, melhor a espada (de −10% a +25% de ataque).'),FORGE.armas.map(card));
-  else body=h('div',null,h('p',{class:'hint'},'Funda, martele e resfrie. Quanto melhor a forja, melhor a armadura (de −10% a +25% de defesa). Ela aparece no seu personagem.'),FORGE.armaduras.map(card));
+  else body=h('div',null,h('p',{class:'hint'},'Escolha o minério e a quantidade: quanto mais minério, maior a chance de sair um peitoral. Depois é só forjar!'),
+    ORES.map((o,i)=>{const have=G.items[o.it]||0,own=ARMP.filter(a=>G.gear.owned.includes(a.k+' de '+o.n)).length;
+      return h('div',{class:'row'},h('span',{class:'shopi'},mkIcon('a','Armadura de '+o.n,'big'),h('span',null,o.n,h('span',{class:'sub2'},'Capacete · Peitoral · Botas ('+own+'/3 já forjados)'),h('span',{class:'sub2',style:'color:'+(have>=ARMMIN?'#8cf08c':'#ff9a8a')},have+' '+o.it))),
+        h('button',{class:'seg',style:'min-width:86px',...F(),disabled:own>=3||have<ARMMIN,onclick:()=>{auInit();sfx('ok');UI.go('forgeSel',{i,q:Math.min(have,Math.max(ARMMIN,10))})}},own>=3?'Completo':have<ARMMIN?'Faltam '+(ARMMIN-have):'Escolher'))}));
   return wrap(panel('Forja',h('p',null,'Suas pansas: '+G.coins),tabs,body,backBtn()));
 };
 /* minigame: 3 marteladas, acertar a zona verde em pelo menos 2 */
@@ -5334,20 +5355,61 @@ SCR.forgeGame=(pp)=>{
     h('button',{class:'mi gold','data-first':1,style:'font-size:1.2em;padding:16px',...F(),onclick:strike},'MARTELAR!'),
     h('button',{class:'mi sub',...F(),onclick:()=>{auInit();UI.back()}},'Desistir')));
 };
+/* ---- Forja de armaduras: escolha de minério e quantidade (estilo The Forge) ---- */
+const ARMP=[{k:'Capacete',t:'h',l:'Capacete'},{k:'Armadura',t:'a',l:'Peitoral'},{k:'Botas',t:'b',l:'Botas'}];
+const ARMMIN=4,ARMMAX=40,ARMCOIN=[3,5,7,10,14,20,26,32,45];
+const ARMW=[[4,{Botas:60,Capacete:35,Armadura:5}],[10,{Botas:35,Capacete:45,Armadura:20}],[18,{Botas:15,Capacete:35,Armadura:50}],[28,{Botas:5,Capacete:20,Armadura:75}]];
+function armChances(i,q){
+  const o=ORES[i],A=ARMW;let w;
+  if(q<=A[0][0])w=Object.assign({},A[0][1]);else if(q>=A[A.length-1][0])w=Object.assign({},A[A.length-1][1]);
+  else{let j=0;while(q>A[j+1][0])j++;const f=(q-A[j][0])/(A[j+1][0]-A[j][0]);w={};for(const k in A[j][1])w[k]=A[j][1][k]+(A[j+1][1][k]-A[j][1][k])*f}
+  const out=[];let tot=0;
+  for(const a of ARMP){const nm=a.k+' de '+o.n;if(G.gear.owned.includes(nm))continue;tot+=w[a.k];out.push({a,nm,w:w[a.k]})}
+  out.forEach(x=>x.p=tot?x.w/tot:0);return out;
+}
+function armRoll(i,q){const c=armChances(i,q);let r=Math.random(),acc=0;for(const x of c){acc+=x.p;if(r<acc)return x.nm}return c.length?c[c.length-1].nm:null}
+SCR.forgeSel=(pp)=>{
+  const t=UI.tmp;if(!t.init){t.init=1;Object.assign(t,pp||{})}
+  const o=ORES[t.i],have=G.items[o.it]||0,mx=Math.min(have,ARMMAX);
+  t.q=Math.max(ARMMIN,Math.min(mx,t.q||ARMMIN));
+  const q=t.q,coins=q*ARMCOIN[t.i],ch=armChances(t.i,q),can=G.coins>=coins&&have>=q&&ch.length>0;
+  const step=(d,l)=>h('button',{class:'seg',...F(),style:'flex:1 1 0;min-width:0',onclick:()=>{auInit();sfx('move');t.q=q+d;UI.refresh()}},l);
+  return wrap(panel('Forja de '+o.n,
+    h('p',null,'Quanto minério colocar na forja?'),
+    h('p',{style:'text-align:center;font-size:1.4em;font-weight:bold'},q+' / '+have+' '+o.it),
+    h('div',{class:'row',style:'gap:4px'},step(-5,'−5'),step(-1,'−1'),step(1,'+1'),step(5,'+5'),step(999,'Máx')),
+    h('p',{class:'hint'},'Chance de sair:'),
+    ch.map(x=>h('div',{style:'margin:6px 0'},h('div',{style:'display:flex;justify-content:space-between'},h('span',null,x.a.l+' ('+x.nm+')'),h('b',null,Math.round(x.p*100)+'%')),
+      h('div',{style:'height:10px;background:#cfd6ea;border-radius:5px;overflow:hidden'},h('div',{style:'height:100%;width:'+Math.round(x.p*100)+'%;background:#e8883a'})))),
+    h('p',{class:'hint',style:'color:'+(G.coins>=coins?'#2f8f3f':'#c0392b')},'Custo: '+coins+' pansas (você tem '+G.coins+')'),
+    h('button',{class:'mi gold','data-first':1,...F(),disabled:!can,onclick:()=>{auInit();const nm=armRoll(t.i,q);if(!nm)return;UI.go('forgeFx',{r:{n:nm,gear:1,hide:1,mat:{[o.it]:q},coins}})}},'Forjar'),
+    backBtn('Voltar')));
+};
+
 /* ---- Forja estilo "The Forge": fundir, martelar, resfriar (armas e armaduras) ---- */
 const FZ={melt:[0.5,0.8],dur:5.5};
 function forgeTier(s){return s<0.40?0:s<0.62?1:s<0.78?2:s<0.90?3:4}
 SCR.forgeFx=(pp)=>{
   const p=UI.tmp;if(!p.init){p.init=1;Object.assign(p,pp||{},{st:'melt',sc:{},hm:{n:0,log:[],s:0},temp:0.35,inz:0,tm:0,started:false,hold:false})}
   const r=p.r,tok=p.tok=(p.tok||0)+1,alive=()=>UI.tmp===p&&p.tok===tok&&document.getElementById('fgx');
-  const isW=GEAR[r.n].t==='w';
+  const isW=GEAR[r.n].t==='w',ttl=r.hide&&p.st!=='done'?'Forjando uma peça…':'Forjando '+r.n;
+  const STX={melt:['Fundir','Segure AQUECER para esquentar o metal e solte para esfriar. Mantenha a barrinha na zona laranja.',1],hammer:['Martelar','Aperte MARTELAR quando a barrinha passar pela zona verde. O centro vale mais.',2],quench:['Resfriar','Aperte RESFRIAR quando a barrinha estiver sobre a zona azul.',3]};
+  if(p.st!=='done'&&!p.rdy){
+    if(p.cd==null)p.cd=3;
+    setTimeout(()=>{if(!(UI.tmp===p&&p.tok===tok&&document.getElementById('fgc')))return;p.cd--;if(p.cd<=0){p.rdy=true;p.cd=null}UI.refresh()},850);
+    const sx=STX[p.st];
+    return wrap(panel(ttl,h('p',{class:'hint'},'Etapa '+sx[2]+' de 3 · '+sx[0]),h('p',null,sx[1]),
+      h('p',{id:'fgc',style:'text-align:center;font-size:3.2em;font-weight:bold;color:#c0630a;margin:14px 0'},String(p.cd)),
+      h('p',{class:'hint',style:'text-align:center'},'Prepare-se…'),
+      h('button',{class:'mi sub','data-first':1,...F(),onclick:()=>{auInit();UI.back()}},'Desistir')));
+  }
   const head=n=>h('p',{class:'hint'},'Etapa '+n+' de 3 · '+['Fundir','Martelar','Resfriar'][n-1]);
   const zoneBar=(z0,z1,col,mid)=>h('div',{id:'fgx',style:'position:relative;height:34px;background:#1d2540;border-radius:8px;overflow:hidden;margin:14px 0;border:2px solid #3a4670'},
     h('div',{id:'fgz',style:'position:absolute;top:0;bottom:0;left:'+(z0*100)+'%;width:'+((z1-z0)*100)+'%;background:'+col}),
     h('div',{id:'fgm',style:'position:absolute;top:0;bottom:0;width:6px;margin-left:-3px;background:#fff;left:'+(mid*100)+'%'}));
   const setM=v=>{const el=document.getElementById('fgm');if(el)el.style.left=(Math.max(0,Math.min(1,v))*100)+'%'};
   const setZ=(z0,z1)=>{const el=document.getElementById('fgz');if(el){el.style.left=(z0*100)+'%';el.style.width=((z1-z0)*100)+'%'}};
-  const next=st=>{p.st=st;p.started=false;UI.refresh()};
+  const next=st=>{p.st=st;p.started=false;p.rdy=false;p.cd=null;UI.refresh()};
   if(p.st==='melt'){
     const z=FZ.melt;
     const loop=()=>{let last=performance.now();const tick=now=>{if(!alive())return;const dt=Math.min(0.05,(now-last)/1000);last=now;
@@ -5361,7 +5423,7 @@ SCR.forgeFx=(pp)=>{
     setTimeout(loop,0);
     const press=e=>{e&&e.preventDefault&&e.preventDefault();auInit();p.hold=true;p.pt=performance.now();if(!p.started){p.started=true;sfx('swing')}};
     const rel=e=>{e&&e.preventDefault&&e.preventDefault();p.hold=false};
-    return wrap(panel('Forjando '+r.n,head(1),
+    return wrap(panel(ttl,head(1),
       h('p',null,'Segure AQUECER para esquentar o metal e solte para esfriar. Mantenha a barrinha na zona laranja até o tempo acabar.'),
       h('p',{id:'fgt',style:'text-align:center;font-size:1.3em;color:#c0630a;font-weight:bold'},FZ.dur.toFixed(1)+'s'),
       zoneBar(z[0],z[1],'#ffa030',p.temp),
@@ -5381,7 +5443,7 @@ SCR.forgeFx=(pp)=>{
       UI.refresh()};
     setTimeout(()=>{p.t0=performance.now();const tick=()=>{if(!alive())return;
       const pos=(Math.sin((performance.now()-p.t0)/1000*(2.8+H.n*0.55)-Math.PI/2)+1)/2;p.pos=pos;setM(pos);requestAnimationFrame(tick)};requestAnimationFrame(tick)},0);
-    return wrap(panel('Forjando '+r.n,head(2),
+    return wrap(panel(ttl,head(2),
       h('p',null,'Aperte MARTELAR quando a barrinha passar pela zona verde. O centro vale mais.'),
       h('p',{class:'hint'},'Martelada '+(H.n+1)+' de 5   '+H.log.map(x=>x===1?'★':x>0?'✔':'✘').join(' ')),
       h('div',{id:'fgx',style:'position:relative;height:34px;background:#1d2540;border-radius:8px;overflow:hidden;margin:14px 0;border:2px solid #3a4670'},
@@ -5397,7 +5459,7 @@ SCR.forgeFx=(pp)=>{
       p.sc.quench=d<=hw?1-0.4*d/hw:Math.max(0,0.6-(d-hw)*3);sfx('swing');p.qz=null;next('done')};
     setTimeout(()=>{p.t0=performance.now();const tick=()=>{if(!alive())return;
       const pos=(Math.sin((performance.now()-p.t0)/1000*3.6-Math.PI/2)+1)/2;p.pos=pos;setM(pos);requestAnimationFrame(tick)};requestAnimationFrame(tick)},0);
-    return wrap(panel('Forjando '+r.n,head(3),
+    return wrap(panel(ttl,head(3),
       h('p',null,'Aperte RESFRIAR quando a barrinha estiver sobre a zona azul (a água).'),
       zoneBar(p.qz-p.qw/2,p.qz+p.qw/2,'#3b82d6',0),
       h('button',{id:'fgq',class:'mi gold','data-first':1,style:'font-size:1.2em;padding:18px',...F(),onclick:go},'RESFRIAR!'),
