@@ -517,7 +517,7 @@ function drawGear(g,E,dir,st,x,y){
 
 /* ===== Tiles (desenhados por código) ===== */
 const TS=16;
-const T={G:0,TG:1,P:2,W:3,TR:4,FL:5,FE:6,RF:7,WL:8,DR:9,WN:10,SG:11,FW:12,IW:13,RG:14,TB:15,BD:16,BD2:17,CH:18,CHO:19,BK:20,PL:21,SH:22,MT:23,RF2:24,SA:25,RK:26,CO:27,DG:28,RF3:29,RF4:30,RN:31,FO:32,AV:33,FV:34,TRX:35,DT:36,BN:37,SK:38,BP:39,DD:40,BAL:41,WR:42,BG:43,MN:44,O0:45,O1:46,O2:47,O3:48,O4:49,O5:50,O6:51,O7:52,O8:53,BRF:54,BLT:55,BWL:56,BXT:57,BXB:58,HAY:59,BWN:60,MW:61,PK:62};
+const T={G:0,TG:1,P:2,W:3,TR:4,FL:5,FE:6,RF:7,WL:8,DR:9,WN:10,SG:11,FW:12,IW:13,RG:14,TB:15,BD:16,BD2:17,CH:18,CHO:19,BK:20,PL:21,SH:22,MT:23,RF2:24,SA:25,RK:26,CO:27,DG:28,RF3:29,RF4:30,RN:31,FO:32,AV:33,FV:34,TRX:35,DT:36,BN:37,SK:38,BP:39,DD:40,BAL:41,WR:42,BG:43,MN:44,O0:45,O1:46,O2:47,O3:48,O4:49,O5:50,O6:51,O7:52,O8:53,BRF:54,BLT:55,BWL:56,BXT:57,BXB:58,HAY:59,BWN:60,MW:61,PK:80};
 const SOLID=new Set([T.W,T.TR,T.FE,T.RF,T.RF2,T.WL,T.WN,T.SG,T.IW,T.TB,T.BD,T.BD2,T.CH,T.CHO,T.BK,T.PL,T.SH,T.RK,T.CO,T.RN,T.FO,T.AV,T.RF3,T.RF4,T.FV,T.DT,T.SK,T.BAL,T.WR,T.O0,T.O1,T.O2,T.O3,T.O4,T.O5,T.O6,T.O7,T.O8,T.BRF,T.BLT,T.BWL,T.BXT,T.HAY,T.BWN,T.MW,T.PK]);
 const FN={[T.TG]:2,[T.W]:4,[T.FL]:2,[T.RN]:2,[T.FO]:2},VN={[T.G]:3,[T.P]:3,[T.FL]:2,[T.SA]:3,[T.DG]:3};
 const rngf=seed=>{let s=(seed*9301+49297)%233280;return()=>{s=(s*9301+49297)%233280;return s/233280}};
@@ -4968,7 +4968,7 @@ const SCR={
         mi('Opções',()=>UI.go('options')),
         mi('Créditos',()=>UI.go('credits')),
         mi('Sair',()=>UI.go('exit'))),
-      h('div',{class:'foot'},'Versão 0.26'));
+      h('div',{class:'foot'},'Versão 0.26.1'));
     return w;
   },
   slots({mode}){
