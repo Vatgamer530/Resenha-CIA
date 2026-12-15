@@ -159,6 +159,9 @@ body.play #touch.on{display:block}
 .mi.gold{background:var(--gold);text-align:center;padding-left:12px;margin-top:10px;border:3px solid var(--line)}
 .mi.gold::before{display:none}
 .mi.danger{color:#c2332a}
+.mi.tb{font-size:18px;background:var(--panel2);border:2px solid var(--line);border-radius:10px;margin:6px 0;text-align:center;padding:12px}
+.mi.tb::before{display:none}
+.mi.tb small{display:block;font-size:.72em;font-weight:500;opacity:.75;margin-top:2px}
 .row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 8px;min-height:54px;font-size:17px;font-weight:500;line-height:1.35;border-radius:8px}
 .row>span:first-child{flex:1;min-width:0}
 .seg{font-size:17px;font-weight:600;color:var(--text);background:var(--card);border:3px solid var(--line);border-radius:8px;padding:8px 10px;min-width:128px;min-height:46px;cursor:pointer;text-align:center}
@@ -714,6 +717,7 @@ function entBlock(e,nx,ny){
   }
   if(G.p&&chk(G.p))return true;
   for(const n of G.npcs)if(!n.gh&&chk(n))return true;
+  if(e===G.p&&(G.dag||(G.slam&&G.slam.big)))return false;
   for(const o of G.mobs)if(chk(o))return true;
   return false;
 }
@@ -742,7 +746,7 @@ function faceDir(e,ux,uy){
 function setMap(id,x,y,dir){
   const m=MAPS[id];if(!m)return;
   if(G.spec||G.gFzOwn){G.frozen=false;G.gFzOwn=false}G.spec=null;G.gFz=0;
-  G.map=m;G.id=id;if(typeof kpkSync==='function')kpkSync(m);if(id!=='fantasma'&&G.flags)G.flags.gvis=0;G.warpArm=false;G.field=0;G.duel=null;G.dwait=null;G.sqT=null;if(id==='mina')G.flags.minaVisited=1;G.flags['v:'+id]=1;if(G.slip&&(m.nc||m.nr)){G.slip=null}
+  G.map=m;G.id=id;if(typeof kpkSync==='function')kpkSync(m);if(id!=='fantasma'&&G.flags){G.flags.gvis=0;G.flags.gmei=0}G.warpArm=false;G.field=0;G.duel=null;G.dwait=null;G.sqT=null;if(id==='mina')G.flags.minaVisited=1;G.flags['v:'+id]=1;if(G.slip&&(m.nc||m.nr)){G.slip=null}
   G.p=newMover(x,y,dir);G.p.lx=-1;G.p.ly=-1;
   G.npcs=m.npcs.filter(netOk).map(mkNpc);G.netNpc=netOn();
   G.proj=[];G.eproj=[];G.walls=[];G.vfx=[];G.balls=[];G.roots=[];G.sched=[];G.stick=null;G.slam=null;G.spin=null;G.chan=null;G.wEnd=0;G.ww=false;G.lastLand=null;G.resp=[];G.mobs=(typeof netSharedAt==='function'&&netSharedAt(id))?[]:mapMobs(m);G.fx=[];G.swing=0;G.inv=Math.max(G.inv,0.9);
@@ -760,7 +764,9 @@ function refreshNetNpcs(){
   else G.npcs=G.npcs.filter(q=>!(m.npcs.find(n=>n.id===q.id)||{}).net)
 }
 function startWarp(w){
-  if(G.pend)return;G.pend=w;G.fadeDir=1;sfx('warp');
+  if(G.pend)return;
+  if(G.id==='fantasma'&&w.to==='mina'&&G.flags.gmei){G.flags.gmei=0;w={to:'home',tx:5,ty:6,dir:1}}/* saiu da Sala Fantasma depois de falar com a Meiri: volta ao ponto de renascimento */
+G.pend=w;G.fadeDir=1;sfx('warp');
 }
 function updateFade(dt){
   if(G.fadeDir===1){G.fade+=dt/0.22;if(G.fade>=1){G.fade=1;const w=G.pend;setMap(w.to,w.tx,w.ty,w.dir);G.fadeDir=-1;autoSave(true)}}
@@ -817,7 +823,7 @@ function interact(){
 
 function updatePlayer(dt){
   const p=G.p;if(!p)return;
-  const locked=G.frozen||G.dlg||G.fadeDir||G.menu||G.dead||G.carried||G.thrown||G.slam;
+  const locked=G.frozen||G.dlg||G.fadeDir||G.menu||G.dead||G.carried||G.thrown||G.slam||G.dag;
   p.moving=false;
   if(G.dashCd>0)G.dashCd-=dt;
   for(let i=G.dust.length-1;i>=0;i--){G.dust[i].t+=dt;if(G.dust[i].t>0.35)G.dust.splice(i,1)}
@@ -1052,6 +1058,13 @@ function drawMob(e,px,py,cam){
     g.drawImage(crSprite(e.id,tint),Math.round(x+8-w/2+ox),Math.round(y+14-w+bob+oy),w,w);
   }
   if(e.gold&&!e.dead&&Math.floor(G.t*6+e.hc.x)%2===0){g.fillStyle='#fff3a0';g.fillRect(Math.round(x+8-w/2+2),Math.round(y+2+Math.sin(G.t*5)*1.5),1,1);g.fillRect(Math.round(x+8+w/2-3),Math.round(y+5),1,1)}
+  if(!e.dead&&e.paral>0){/* brilhos brancos subindo do inimigo paralisado */
+    g.save();for(let i=0;i<7;i++){
+      const ph=(G.t*1.25+i/7)%1,sd=Math.floor(G.t*1.25+i/7),xo=((sd*7+i*5)%13)+1,sx=Math.round(x+xo),sy=Math.round(y+13-ph*20);
+      g.globalAlpha=Math.min(1,(1-ph)*1.6);g.fillStyle='#ffffff';g.fillRect(sx,sy,1,1);
+      if(ph<0.7){g.fillRect(sx-1,sy,3,1);g.fillRect(sx,sy-1,1,3)}
+      if(i%2===0){g.globalAlpha*=0.6;g.fillStyle='#e8f6ff';g.fillRect(sx+2,sy+2,1,1)}
+    }g.restore()}
   if(!e.dead&&e.dots){
     if(e.dots.burn){g.fillStyle=Math.floor(G.t*12)%2?'#ff9a3a':'#ffd75e';g.fillRect(x+2+Math.floor(G.t*9)%3*4,y-5-Math.floor(G.t*7)%2,2,3);g.fillStyle='#ff5a1e';g.fillRect(x+4+Math.floor(G.t*11)%3*3,y-3,2,2)}
     if(e.dots.tet){g.fillStyle='#8ee05a';g.fillRect(x+12,y+1+Math.floor(G.t*6)%3,2,2);g.fillRect(x+1,y+4,2,2)}
@@ -1061,6 +1074,7 @@ function drawMob(e,px,py,cam){
 }
 function drawSwing(px,py,cam,S){
   S=S||{sw:G.swing,mx:G.swingMax,k:G.swingK,a:G.swingA,w:G.swingK==='pick'?bestPick():G.gear.weapon};
+  if(typeof drawSwing27==='function'&&drawSwing27(px,py,cam,S))return;
   const k=1-S.sw/(S.mx||0.2),fa=S.a||0,d=[Math.cos(fa),Math.sin(fa)],cx=px+8-cam.x,cy=py+9-cam.y;
   if(S.k==='pick'){
     const pn=(S.w||'').replace('Picareta de ',''),o=typeof ORES!=='undefined'?ORES.find(q=>q.n===pn):null;
@@ -1192,7 +1206,8 @@ function drawVfx(cam){
   for(const v of G.vfx){
     const k=v.t/v.life,x=v.x-cam.x,y=v.y-cam.y;
     g.save();g.globalAlpha=Math.max(0,1-k);
-    if(v.k==='ember'){g.fillStyle=v.c;g.fillRect(Math.round(x),Math.round(y),2,2)}
+    if(drawVfx27(v,x,y,k)){}
+    else if(v.k==='ember'){g.fillStyle=v.c;g.fillRect(Math.round(x),Math.round(y),2,2)}
     else if(v.k==='boom'){g.strokeStyle='#ffb23a';g.lineWidth=2;g.beginPath();g.arc(x,y,3+k*13,0,6.283);g.stroke();g.fillStyle='#ff6a1e';g.beginPath();g.arc(x,y,2+k*7,0,6.283);g.fill()}
     else if(v.k==='drop'){g.fillStyle=Math.random()<.5?'#8fd0ff':'#ffffff';g.fillRect(Math.round(x),Math.round(y),2,2)}
     else if(v.k==='ring'){g.strokeStyle='#cfe9ff';g.lineWidth=1;g.beginPath();g.ellipse(x,y,2+k*7,1+k*3,0,0,6.283);g.stroke()}
@@ -1287,6 +1302,7 @@ function renderWorld(){
   if(typeof drawGhostFx==='function')drawGhostFx(cam);
   if(G.swing>0)drawSwing(ppx,ppy,cam);
   if(G.spin)drawSpin(ppx,ppy,cam);
+  drawV27(ppx,ppy,cam);
   for(const r of G.remote.values())if(r.map===G.id){if(r.sw&&r.sw.sw>0)drawSwing(r.px,r.py,cam,r.sw);if(r.sp)drawSpin(r.px,r.py,cam,r.sp)}
   if(zz<1)g.restore();
   if(!m.indoor&&hi){
@@ -1373,8 +1389,8 @@ const QN=['Ruim','Normal','Boa','Excelente','Perfeita'],QM=[0.9,1,1.08,1.16,1.25
 /* cópias forjadas: G.flags.fg[nome]=[[qualidade,minério,quantidade],...]; a melhor qualidade vale para o equipamento */
 const fgList=n=>(G.flags&&G.flags.fg&&G.flags.fg[n])||[];
 function fgBest(n){const l=fgList(n);if(l.length)G.flags['gq:'+n]=Math.max(...l.map(r=>r[0]));else delete G.flags['gq:'+n]}
-function fgAdd(n,q,ore,cnt){G.flags.fg=G.flags.fg||{};(G.flags.fg[n]=G.flags.fg[n]||[]).push([q,ore,cnt]);fgBest(n)}
-const fgPrice=r=>Math.max(1,Math.round(r[2]*(SELL[r[1]]||5)*1.3*QM[r[0]]));
+function fgAdd(n,q,ore,cnt,ore2,cnt2){G.flags.fg=G.flags.fg||{};(G.flags.fg[n]=G.flags.fg[n]||[]).push(ore2?[q,ore,cnt,ore2,cnt2]:[q,ore,cnt]);fgBest(n)}
+const fgPrice=r=>Math.max(1,Math.round((r[2]*(SELL[r[1]]||5)+(r[4]||0)*(SELL[r[3]]||5))*1.3*QM[r[0]]));
 /* cópia mais barata de uma peça: é a que o comerciante compra */
 function sellCopy(n){
   const cnt=G.gear.owned.filter(x=>x===n).length;if(!cnt)return null;
@@ -1404,7 +1420,7 @@ const GOLPES={punhos:{n:'Punhos',eq:'Punhos',cd:0.5,reach:1.4,wid:0.8,max:1,desc
    cost = estamina gasta; cd = recarga em segundos (a da habilidade 1 vem de GOLPES[k].cd) */
 const ABIL={
   punhos:[{n:'Soco',s:'Soco',lv:1,cost:0,d:'Soco curto e rápido.'},
-    {n:'Soco duplo',s:'Soco duplo',lv:5,cd:3,cost:10,d:'Soco com os dois punhos: 2,5x de dano e empurra os inimigos. Com Luvas de Couro: 30% de chance de paralisar o inimigo.'}],
+    {n:'Soco duplo',s:'Soco duplo',lv:5,cd:3,cost:10,d:'Soco com os dois punhos: 2,5x de dano e empurra os inimigos. Com Luvas de Couro ou Manopla Simples: 30% de chance de paralisar o inimigo.'}],
   arma:[{n:'Corte',s:'Corte',lv:1,cost:0,d:'Golpe com a arma equipada.'},
     {n:'Habilidade da arma',s:'Hab. 2',lv:5,cd:0.5,cost:0,d:'Depende da arma equipada.'}],
   fogo:[{n:'Disparada',s:'Disparada',lv:1,cost:10,d:'Bola de fogo em linha reta. Muito dano.'},
@@ -1437,6 +1453,7 @@ const A2W={
 };
 function abilInfo(k,i){
   const a=ABIL[k]&&ABIL[k][i];if(!a)return null;
+  {const ov=typeof wfInfo==='function'?wfInfo(k,i):null;if(ov)return{...a,...ov}}
   if(i===0)return{...a,cd:GOLPES[k].cd};
   if(k==='arma'){const w=A2W[G.gear.weapon];return w?{...a,...w}:{...a,d:'Equipe uma arma para usar.'}}
   return a;
@@ -1451,10 +1468,10 @@ const curGolpe=()=>slotGolpe(curSel());
 const SXT=[25,70,140,240,380,560,780,1050,1400,1820,2310,2870,3510,4230,5030,5920,6900,7980,9160];/* nível máximo dos golpes: 20 */
 const LVMAX=50,STMAX=200,SKMAX=SXT.length+1;
 /* cada arma e as luvas têm a sua própria barra de nível */
-const skKey=k=>k==='arma'?(G.gear.weapon?'arma:'+G.gear.weapon:'arma'):k==='punhos'?(G.gear.gloves?'punhos:'+G.gear.gloves:'punhos'):k;
+const skKey=k=>k==='arma'?(G.gear.weapon?'arma:'+G.gear.weapon:'arma'):k==='punhos'?(G.gear.gloves?'punhos:'+G.gear.gloves:'punhos'):k==='fantasma'?(G.flags.gk?'fantasma:'+G.flags.gk:'fantasma'):k;
 const skName=k=>k==='arma'?(G.gear.weapon||'Arma'):k==='punhos'?(G.gear.gloves||'Punhos'):GOLPES[k].eq||GOLPES[k].n;
 const sXp=k=>G.flags['sx:'+skKey(k)]||0;
-function migSkills(){const f=G.flags,w=G.gear.weapon;if(f['sx:arma']&&w){f['sx:arma:'+w]=Math.max(f['sx:arma:'+w]||0,f['sx:arma']);delete f['sx:arma']}}
+function migSkills(){const f=G.flags,w=G.gear.weapon;if(f['sx:fantasma']&&f.gk){f['sx:fantasma:'+f.gk]=Math.max(f['sx:fantasma:'+f.gk]||0,f['sx:fantasma']);delete f['sx:fantasma']}if(f['sx:arma']&&w){f['sx:arma:'+w]=Math.max(f['sx:arma:'+w]||0,f['sx:arma']);delete f['sx:arma']}}
 function migV13(){
   const f=G.flags;
   if(!f.v13){f.v13=1;const s=f['q:rato']||0;
@@ -1488,7 +1505,7 @@ function atkBase(g){
   if(g==='alquimia')return 3;
   if(g==='ar')return 3;
   if(g==='agua')return 0.3;
-  const gl=GEAR[G.gear.gloves];return 2+(gl?gl.fist||0:0);
+  const gl=GEAR[G.gear.gloves];return 2+(gl?(gl.fist||0)*gqm(G.gear.gloves):0);
 }
 const stP=k=>(G.pl.st&&G.pl.st[k])||0;
 const statOf=g=>g==='fantasma'?'fantasma':g==='punhos'?'punho':g==='arma'?'arma':g==='alquimia'?'alq':'magia';
@@ -1868,11 +1885,11 @@ function hitMob(e,atk,o,fx){
 }
 function playerAttack(ab){
   ab=ab?1:0;
-  const p=G.p,sk=curGolpe();if(G.slipGrace>0||G.slip)return false;if(!p||G.frozen||G.dlg||G.fadeDir||G.menu||G.dead||G.carried||G.thrown||G.slam)return false;
+  const p=G.p,sk=curGolpe();if(G.slipGrace>0||G.slip)return false;if(!p||G.frozen||G.dlg||G.fadeDir||G.menu||G.dead||G.carried||G.thrown||G.slam||G.hamm||G.dag)return false;
   if(G.map&&G.map.nc){const t=performance.now();if(!G.ncT||t-G.ncT>1500){G.ncT=t;toast('Não dá para usar habilidades dentro de casa.')}sfx('back');return true}
   const k0=cdOf(sk);if(G.cdk[k0][ab]>0)return false;
   if(G.carry){setCd(sk,ab,0.6);return true}
-  aimApply();
+  if(!aimModeSet(ab))aimApply();
   if(G.field){/* no campo não se ataca: o botão só chuta a bola */
     setCd(sk,ab,0.4);G.swing=G.swingMax=0.16;G.swingK='punhos';G.swingA=Math.atan2(p.ay||0,p.ax||1);G.swingAt=0;sfx('hit');return true}
   const gk=sk;
@@ -1890,6 +1907,7 @@ function playerAttack(ab){
   if(gk==='alquimia')return castAlq(0);
   if(gk==='fantasma')return castGhost(0);
   if(gd.spell)return castSpell(gk,0);
+  {const nw=wfH1(gk);if(nw!==undefined)return nw}
   setCd(gk,0,gd.cd);G.swing=G.swingMax=gk==='arma'?0.26:0.16;G.swingK=gk;G.swingA=Math.atan2(ay,ax);sfx(gk==='arma'?'swing':'hit');
   const atk=atkFor(gk),pcx=p.px+8,pcy=p.py+BY+BH/2;G.swingAt=atk;
   let hit=0;
@@ -1902,12 +1920,13 @@ function playerAttack(ab){
 }
 /* habilidade 2 dos golpes que não são magia */
 function ab2(gk){
+  {const nw=wfH2(gk);if(nw!==undefined)return nw}
   const p=G.p,[ax,ay]=unit(p.ax,p.ay),cx=p.px+8,cy=p.py+BY+BH/2,A=abilInfo(gk,1),ang=Math.atan2(ay,ax);
   if(!payCost(A.cost)){setCd(gk,1,0.25);return true}
   setCd(gk,1,A.cd);
   if(gk==='punhos'){
     G.swing=G.swingMax=0.22;G.swingK='dpunho';G.swingA=ang;sfx('hit');
-    const atk=atkFor('punhos')*2.5,gl=G.gear.gloves==='Luvas de Couro';G.swingAt=atk;
+    const atk=atkFor('punhos')*2.5,gl=G.gear.gloves==='Luvas de Couro'||famOf(G.gear.gloves)==='manopla';G.swingAt=atk;
     for(const e of G.mobs){
       if(e.dead)continue;
       const dx=e.px+8-cx,dy=e.py+BY+BH/2-cy,f=dx*ax+dy*ay,l=Math.abs(dx*ay-dy*ax);
@@ -2146,6 +2165,7 @@ function rewardText(r){const t=[];if(r.coins)t.push(r.coins+' pansas');if(r.xp)t
 function startQuest(id){const Q=QUESTS[id];G.flags['q:'+id]=1;G.flags['qs:'+id]=G.flags[QF(Q)]||0;sfx('save');hpHud();autoSave(true)}
 function choose(title,opts,cb,cancel){UI.go('choice',{title,opts,cb,cancel})}
 function imaraTalk(n){
+  if(G.pl.lv<6&&!G.flags['met:imara']){say(['Ainda é cedo para você, {n}.','Os elementos só falam com quem já viveu um pouco de aventura.','Volte quando tiver mais experiência. (Nível mínimo: 6)'],n.name);return}
   if(!G.flags.pedra&&Object.keys(ELEM).every(learned)){
     say(['{n}... você domina Fogo, Água, Terra e Ar. Poucos chegam tão longe.','Esta Pedra Filosofal guarda a essência dos quatro elementos. Ela é sua.'],n.name,()=>{
       G.flags.pedra=1;addGear('Pedra Filosofal');sfx('learn');toastQ('Você recebeu o amuleto Pedra Filosofal!');hpHud();autoSave(true);
@@ -2210,6 +2230,7 @@ function runAct(a){
 const mis=()=>G.flags.mis||0;
 function hdpTalk(n){
   const nm=G.flags.pedro?'Pedromeu':'Homem de Preto',s=G.flags['q:misterio']||0;
+  if(G.pl.lv<8&&!s){say(['...','Hm. Você ainda não me parece pronto(a).','Volte quando tiver mais experiência. (Nível mínimo: 8)'],nm);return}
   if(s===2){say(['Use a Alquimia do Ouro com sabedoria, {n}.','O ouro sempre volta para quem sabe plantá-lo.'],nm);return}
   if(s===1&&mis()===2){
     say(['Esse é... o meu energético sabor energético!','Então o meu amigo gostou do pacote. Obrigado, {n}.'],'Homem de Preto',()=>{
@@ -2450,21 +2471,23 @@ function updateSpells(dt){
   G.hbT=Math.max(0,(G.hbT||0)-dt);{const hb=$('#hbar');if(hb)hb.classList.toggle('show',G.hbT>0&&!G.menu&&!G.dlg)}
   /* ações agendadas (rajada de ar, segundo giro) */
   if(G.sched.length){for(const s of G.sched){s.t-=dt;if(s.t<=0&&!s.done){s.done=1;if(!G.dead)s.fn()}}G.sched=G.sched.filter(s=>!s.done)}
+  v27Update(dt);
   /* giro de espada */
   if(G.spin){G.spin.t+=dt;if(G.spin.t>=G.spin.life)G.spin=null}
   /* pancada da Espada de Ferro: pulo, impacto, recuperação */
   if(G.slam){
     const s=G.slam;s.t+=dt;
-    if(s.t<0.3){const f=Math.min(1,dt/0.3);moveEnt(p,s.dx*f,s.dy*f);p.z=Math.sin(Math.min(1,s.t/0.3)*Math.PI)*10;p.st=0}
-    if(s.t>=0.3&&!s.hit){
+    const dur=s.dur||0.3;
+    if(s.t<dur){const f=Math.min(1,dt/dur);moveEnt(p,s.dx*f,s.dy*f);p.z=Math.sin(Math.min(1,s.t/dur)*Math.PI)*(s.h||10);p.st=0}
+    if(s.t>=dur&&!s.hit){
       s.hit=1;p.z=0;const sx=p.px+8,sy=p.py+BY+BH/2;
-      G.vfx.push({k:'slam',x:sx,y:sy+3,t:0,life:0.4});G.shake=Math.max(G.shake,0.22);sfx('terra');
+      G.vfx.push({k:s.big?'bslam':'slam',x:sx,y:sy+3,t:0,life:s.big?0.5:0.4});G.shake=Math.max(G.shake,s.big?0.3:0.22);sfx('terra');
       for(const e of G.mobs){
         if(e.dead)continue;const dx=e.px+8-sx,dy=e.py+BY+BH/2-sy;
-        if(Math.hypot(dx,dy)<=TS*1.7){const [ux,uy]=unit(dx,dy);hitMob(e,s.atk,{k:'arma',w:s.w},{push:{vx:ux*90,vy:uy*90,t:0.15},stun:0.4})}
+        if(Math.hypot(dx,dy)<=(s.rad||TS*1.7)){const [ux,uy]=unit(dx,dy),pu=s.push||90;hitMob(e,s.atk,{k:'arma',w:s.w},{push:{vx:ux*pu,vy:uy*pu,t:0.15},stun:s.stun||0.4})}
       }
     }
-    if(s.t>=0.5||G.dead){p.z=0;G.slam=null}
+    if(s.t>=dur+0.2||G.dead){p.z=0;G.slam=null}
   }
   /* graveto jogado no chão */
   if(G.stick&&G.stick.st==='g'){
@@ -3473,7 +3496,7 @@ function aimTick(dt){
   if(r&&Math.hypot(r.x,r.y)>0.25){AIM.src='pad';AIM.on=true;AIM.rx=r.x;AIM.ry=r.y;AIM.ox=r.x*AIM.R;AIM.oy=r.y*AIM.R}
   else if(AIM.src==='pad'&&!AIM.hold)AIM.on=false;
   const el=AIM.el,stg=$('#stage'),play=G.state==='play'&&G.p&&!G.menu&&!G.cut&&!G.spec&&S.video.aim!==false;
-  if(play&&!G.dead&&!G.dlg&&(G.chan||IN.eff('atk')||IN.eff('atk2')||G.swing>0))aimApply();
+  if(play&&!G.dead&&!G.dlg&&!(G.aimOff>0)&&(G.chan||(IN.eff('atk')&&aimModeOf(0)==='both')||(IN.eff('atk2')&&aimModeOf(1)==='both')||G.swing>0))aimApply();
   if(!el)return;
   if(!play||!AIM.on||!G.cam){el.style.display='none';stg.classList.remove('aimm');return}
   let sx=AIM.sx,sy=AIM.sy;
@@ -4869,7 +4892,6 @@ function startGame(slot,save,isNew){
   setMap(id,x,y,ci(save.dir,4));
   UI.clear();IN.clear();layout();applySettings();hpHud();refreshBtns();
   autoSave(true);jset(slotKey(slot),save);store.set('vl.last',String(slot));
-  if(isNew)say(['Bem-vindo(a) a Resenha & CIA, '+save.name+'!','Você acordou em casa. Explore a vila, converse com todos e abra os baús.','Dicas: X usa a habilidade do golpe selecionado (teclas 1, 2 e 3 trocam de golpe; RB e LB no controle). O dash gasta 10 de estamina e o botão de mira trava o inimigo mais próximo (Punhos e Arma). Fale com o Ferreiro para equipar golpes e com a Mestra Imara para magias. A cada nível você ganha 8 pontos de status no Inventário. O inventário fica no menu de pausa e MISSÕES no canto da tela.','Cuidado: criaturas rondam por aí e perseguem quem chega perto!'],'');
 }
 function toTitle(){
   autoSave(true);if(typeof cloudFlush==='function')cloudFlush();netLeave();dropCarry();
@@ -4962,13 +4984,13 @@ const SCR={
     const w=h('div',{style:'display:flex;flex-direction:column;align-items:center;width:100%;min-height:100%'},
       h('div',{class:'logo'},'RESENHA',h('br'),'& CIA',h('small',null,'Uma aventura em pixels')),
       panel('',
-        anySave()?mi('Continuar',()=>UI.go('slots',{mode:'load'})):null,
-        mi('Novo jogo',()=>UI.go('slots',{mode:'new'})),
-        mi('Notícias',()=>UI.go('news'),'gold'),
-        mi('Opções',()=>UI.go('options')),
-        mi('Créditos',()=>UI.go('credits')),
-        mi('Sair',()=>UI.go('exit'))),
-      h('div',{class:'foot'},'Versão 0.26.1'));
+        anySave()?mi('Continuar',()=>UI.go('slots',{mode:'load'}),'tb'):null,
+        mi('Novo jogo',()=>UI.go('slots',{mode:'new'}),'tb'),
+        mi('Notícias',()=>UI.go('news'),'tb'),
+        mi('Opções',()=>UI.go('options'),'tb'),
+        mi('Créditos',()=>UI.go('credits'),'tb'),
+        mi('Sair',()=>UI.go('exit'),'tb')),
+      h('div',{class:'foot'},'Versão 0.27'));
     return w;
   },
   slots({mode}){
@@ -5241,7 +5263,7 @@ const gearDesc=n=>{const x=GEAR[n];
   if(x.magiaDmg)return'+'+x.magiaDmg+'% de dano de magia e alquimia; recarga da alquimia −'+x.alqCd+'%';
   if(x.spd)return'+'+x.spd+'% de velocidade ao andar e correr; estamina sobe '+x.sta+'% mais rápido';
   const q=G.flags&&G.flags['gq:'+n]!=null&&x.t!=='u',m=q?gqm(n):1,ql=q?' · Qualidade '+QN[gq(n)]:'';
-  return(x.t==='w'?'+'+fmtN(x.atk*m)+' ataque':'+'+fmtN(x.def*m)+' defesa'+(x.fist?', +'+x.fist+' nos punhos':''))+ql};
+  return(x.wf||x.gf?(WFD[x.wf||x.gf].nm)+' · ':'')+(x.t==='w'?'+'+fmtN(x.atk*m)+' ataque':'+'+fmtN(x.def*m)+' defesa'+(x.fist?', +'+fmtN(x.fist*m)+' nos punhos':''))+ql};
 
 /* ---- ícones em pixels (16x16) ---- */
 const MAT=[['Madeira','#d9a566','#8a5a2b'],['Basalto','#9aa3c0','#3e4252'],['Cobalto','#7aa8f5','#1f48a8'],['Pirita','#f6e070','#a8861c'],['Ouro','#ffd84a','#b8800c'],['Obsidiana','#8a62e0','#1a1030'],['Platina','#e4f6fa','#5aa8b8'],['Cobre','#e8a070','#9a5a2a'],['Tungstênio','#cdd6e6','#4a5468'],['Ferro','#dfe5f2','#7b88a8'],['Graveto','#b88a55','#6b4a28'],['Pano','#ece4cc','#a89c78'],['Enferrujada','#c9884a','#7a4a22'],['Couro','#b97a40','#6e4420'],['Malha','#b4bdcf','#6c7890']];
@@ -5251,13 +5273,16 @@ function iconRects(kind,name,c1,c2){
   switch(kind){
     case 'w':
       if(name==='Graveto'){for(let i=0;i<10;i++)R.push([3+i,12-i,2,2,c1]);R.push([8,5,3,2,c1],[5,9,3,2,c2]);break}
+      if(/^Machado/.test(name)){for(let i=0;i<9;i++)R.push([3+i,12-i,2,2,'#8a5a2b']);R.push([8,3,5,2,c1],[7,4,2,5,c1],[11,4,3,2,c1],[12,6,2,3,c1],[8,3,2,1,c2],[13,5,1,3,c2],[2,3,4,3,c1],[2,2,2,1,c2]);break}
+      if(/^Marreta/.test(name)){for(let i=0;i<9;i++)R.push([2+i,13-i,2,2,'#8a5a2b']);R.push([7,2,8,5,c1],[7,2,8,1,c2],[7,6,8,1,c2],[6,3,1,3,c2],[15,3,1,3,c2]);break}
+      if(/^Adagas/.test(name)){for(let i=0;i<6;i++)R.push([7+i,8-i,2,2,c1],[2+i,13-i,2,2,c1]);R.push([5,9,3,2,'#c9a24a'],[4,10,2,2,'#7a4a22'],[1,13,3,2,'#c9a24a'],[0,14,2,2,'#7a4a22']);break}
       for(let i=0;i<8;i++)R.push([6+i,9-i,2,2,c1]);
       for(let k=-2;k<=2;k++)R.push([5+k,10+k,2,2,'#c9a24a']);
       R.push([4,11,2,2,'#7a4a22'],[3,12,2,2,'#7a4a22'],[2,13,2,2,'#7a4a22']);break;
     case 'a':R.push([4,4,8,9,c1],[2,4,2,5,c2],[12,4,2,5,c2],[6,3,4,1,c2],[4,10,8,1,c2]);break;
     case 'h':R.push([4,3,8,5,c1],[3,5,10,4,c1],[3,9,10,2,c2],[7,5,2,4,c2]);break;
     case 'b':R.push([3,4,4,8,c1],[2,11,6,3,c2],[9,4,4,8,c1],[8,11,6,3,c2]);break;
-    case 'l':R.push([5,8,7,5,c1],[5,4,2,4,c1],[7,3,2,5,c1],[9,4,2,4,c1],[11,5,2,3,c1],[5,13,7,2,c2],[3,8,2,3,c1]);break;
+    case 'l':R.push([5,8,7,5,c1],[5,4,2,4,c1],[7,3,2,5,c1],[9,4,2,4,c1],[11,5,2,3,c1],[5,13,7,2,c2],[3,8,2,3,c1]);if(/^Super/.test(name))R.push([5,2,1,2,'#ffffff'],[7,1,1,2,'#ffffff'],[9,2,1,2,'#ffffff'],[11,3,1,2,'#ffffff'],[2,8,1,2,'#ffffff']);break;
     case 'fist':R.push([4,4,8,8,'#f2c9a0'],[6,4,1,3,'#c98f60'],[8,4,1,3,'#c98f60'],[10,4,1,3,'#c98f60'],[3,8,2,4,'#f2c9a0'],[4,12,8,2,'#c9a24a']);break;
     case 'potion':R.push([5,7,6,7,'#e04a5a'],[6,4,4,3,'#cfe6f2'],[6,2,4,2,'#9a6a3a'],[6,9,1,3,'#ffffff']);break;
     case 'tonic':R.push([5,7,6,7,'#4ac2e0'],[6,4,4,3,'#cfe6f2'],[6,2,4,2,'#9a6a3a'],[6,9,1,3,'#ffffff'],[7,11,3,1,'#2b8fb0']);break;
@@ -5536,11 +5561,51 @@ SCR.status=()=>{
     backBtn()));
 };
 SCR.status.sp=1;
+/* ---- Vender: abre o inventário e o jogador escolhe o que vender ---- */
+SCR.sellinv=(pp)=>{
+  const t=UI.tmp;if(!t.init){t.init=1;Object.assign(t,pp||{})}const sel=t.sel,gr=G.gear;
+  const items=[];
+  for(const k of Object.keys(G.items))if(G.items[k]>0)items.push({name:k,qty:G.items[k],kind:itemKind(k),price:SELL[k]||0,ok:!!SELL[k]});
+  for(const n of new Set(gr.owned)){const sc=sellCopy(n),eq=gr[SLOTK[GEAR[n].t]]===n&&sc&&sc.cnt<2;items.push({name:n,qty:sc?sc.cnt:1,kind:GEAR[n].t,gear:true,eq,price:sc?sc.price:0,ok:!!sc})}
+  const cells=items.map((it,ix)=>h('button',{class:'cell'+(sel===it.name?' sel':''),...F(),'data-first':ix===0?1:null,style:it.ok&&!it.eq?'':'opacity:.4','aria-label':it.name,onclick:()=>{auInit();sfx('move');t.sel=it.name;UI.refresh()}},
+    mkIcon(it.kind,it.name),it.gear?(it.eq?h('i',{class:'eqm'},'E'):(it.qty>1?h('b',{class:'qty'},'x'+it.qty):null)):h('b',{class:'qty'},'x'+it.qty)));
+  const total=Math.max(12,Math.ceil(items.length/4)*4);
+  for(let i=items.length;i<total;i++)cells.push(h('div',{class:'cell empty'}));
+  const it=items.find(x=>x.name===sel);let info;
+  const doSell=(q,rebuild)=>{
+    if(it.gear){const sc=sellCopy(it.name);if(!sc)return;const i=G.gear.owned.indexOf(it.name);G.gear.owned.splice(i,1);if(sc.i>=0){G.flags.fg[it.name].splice(sc.i,1);if(!G.flags.fg[it.name].length)delete G.flags.fg[it.name]}fgBest(it.name);if(!G.gear.owned.includes(it.name)&&G.gear[SLOTK[GEAR[it.name].t]]===it.name)G.gear[SLOTK[GEAR[it.name].t]]=null}
+    else{if((G.items[it.name]||0)<q)return;G.items[it.name]-=q;if(G.items[it.name]<=0)delete G.items[it.name]}
+    G.coins+=it.price*q;sfx('item');autoSave(true);hpHud();
+    if((it.gear?it.qty-1:it.qty-q)<=0)t.sel=null;
+    if(rebuild){UI.go('shop');UI.go('sellinv',{sel:t.sel})}else UI.refresh();
+  };
+  if(it){
+    const valuable=it.gear||/^Picareta/.test(it.name)||it.name==='Chinelo Gigante';
+    const acts=!it.ok?null:it.eq?h('span',{class:'sub2'},'Equipado: remova antes de vender.'):h('span',{style:'display:flex;gap:6px;flex-wrap:wrap'},
+      h('button',{class:'seg',...F(),onclick:()=>{auInit();
+        if(valuable)choose('Vender '+it.name+' por '+it.price+' pansas?',['Sim, vender','Não'],i=>{if(i===0)doSell(1,1);else{UI.go('shop');UI.go('sellinv',{sel:it.name})}},false);
+        else doSell(1)}},'Vender por '+it.price),
+      !it.gear&&it.qty>1?h('button',{class:'seg',...F(),onclick:()=>{auInit();doSell(it.qty)}},'Tudo ('+it.price*it.qty+')'):null);
+    info=h('div',{class:'info'},h('div',{class:'it'},h('b',null,it.name+(it.gear?'':'  x'+it.qty)),h('span',{class:'sub2'},it.gear?gearDesc(it.name):(ITEMDESC[it.name]||'')),
+      h('span',{class:'sub2'},it.ok?(it.price+' pansas'+(it.gear&&it.qty>1?' (a peça mais barata)':' cada')):'A loja não compra isso.')),acts);
+  }else info=h('div',{class:'info'},h('span',{class:'sub2'},items.length?'Escolha um item da grade para vender.':'Você não tem nada na mochila.'));
+  const close=h('button',{class:'xclose',...F(),'aria-label':'Voltar à loja',onclick:()=>{auInit();UI.back()}},'✕');
+  return wrap(h('div',{class:'panel invbox'},
+    h('div',{class:'invhead'},h('h2',null,'Vender'),close),
+    h('div',{class:'invcols'},
+      h('div',{class:'invl'},
+        h('div',{class:'stats'},
+          h('div',{class:'st'},h('b',{class:'sym'},'$'),h('span',null,G.coins+' pansas')),
+          h('p',{class:'hint'},'Esta é a sua mochila. Toque em um item para ver quanto a loja paga. Itens apagados a loja não compra. Equipamentos forjados valem mais conforme os minérios e a qualidade.'))),
+      h('div',{class:'invr'},h('div',{class:'grid4'},cells),info))));
+};
+SCR.sellinv.sp=1;
 SCR.shop=(p)=>{
-  const t=UI.tmp;if(!t.init){t.init=1;Object.assign(t,p||{})}const sell=t.tab===1;
+  const t=UI.tmp;if(!t.init){t.init=1;Object.assign(t,p||{})}const sell=false;
+  if(t.tab===1)return SCR.sellinv();
   const tabs=h('div',{class:'row',style:'gap:8px'},
     h('button',{class:'seg'+(sell?'':' on'),...F(),style:'flex:1',onclick:()=>{auInit();sfx('ok');t.tab=0;UI.refresh()}},'Comprar'),
-    h('button',{class:'seg'+(sell?' on':''),...F(),style:'flex:1',onclick:()=>{auInit();sfx('ok');t.tab=1;UI.refresh()}},'Vender'));
+    h('button',{class:'seg',...F(),style:'flex:1',onclick:()=>{auInit();sfx('ok');UI.go('sellinv')}},'Vender'));
   let body;
   if(!sell){
     body=h('div',null,SHOP.map(([name,kind,price])=>{
@@ -5559,26 +5624,7 @@ SCR.shop=(p)=>{
           });
         }},has?'Comprado':'Comprar'));
     }));
-  }else{
-    const rows=[];
-    for(const k of Object.keys(G.items))if(G.items[k]>0&&SELL[k])rows.push({n:k,q:G.items[k],g:0});
-    for(const n of new Set(G.gear.owned)){const sc=sellCopy(n);if(sc){const eq=G.gear[SLOTK[GEAR[n].t]]===n&&sc.cnt<2;rows.push({n,q:sc.cnt,g:1,eq,price:sc.price,sc})}}
-    body=h('div',null,rows.length?rows.map(r=>{
-      const price=r.g?r.price:SELL[r.n],valuable=r.g||/^Picareta/.test(r.n)||r.n==='Chinelo Gigante';
-      const doSell=(q,vc)=>{
-        if(r.g){const sc=sellCopy(r.n);if(!sc)return;const i=G.gear.owned.indexOf(r.n);G.gear.owned.splice(i,1);if(sc.i>=0){G.flags.fg[r.n].splice(sc.i,1);if(!G.flags.fg[r.n].length)delete G.flags.fg[r.n]}fgBest(r.n);if(!G.gear.owned.includes(r.n)&&G.gear[SLOTK[GEAR[r.n].t]]===r.n)G.gear[SLOTK[GEAR[r.n].t]]=null}
-        else{if((G.items[r.n]||0)<q)return;G.items[r.n]-=q;if(G.items[r.n]<=0)delete G.items[r.n]}
-        G.coins+=price*q;sfx('item');autoSave(true);hpHud();if(vc)UI.go('shop',{tab:1});else UI.refresh();
-      };
-      return h('div',{class:'row'},
-        h('span',{class:'shopi'},mkIcon(itemKind(r.n),r.n,'big'),h('span',null,r.n+(r.q>1?'  x'+r.q:''),h('span',{class:'sub2'},price+' pansas'+(r.g&&r.q>1?' (a peça mais barata)':' cada')+(r.eq?' · equipado (remova antes de vender)':'')))),
-        h('span',{style:'display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end'},
-          h('button',{class:'seg',style:'min-width:70px',...F(),disabled:!!r.eq,onclick:()=>{auInit();
-            if(valuable)choose('Vender '+r.n+' por '+price+' pansas?',['Sim, vender','Não'],i=>{if(i===0)doSell(1,1);else UI.go('shop',{tab:1})});
-            else doSell(1)}},'Vender'),
-          !r.g&&r.q>1?h('button',{class:'seg',style:'min-width:70px',...F(),onclick:()=>{auInit();doSell(r.q)}},'Tudo ('+price*r.q+')'):null));
-    }):h('p',{class:'hint'},'Você não tem nada que a loja compre. Minérios, borracha e equipamentos sobrando podem ser vendidos aqui.'));
-  }
+  }else body=h('div');
   return wrap(panel('Loja do Zé',h('p',null,'Suas pansas: '+G.coins),tabs,body,backBtn('Sair da loja')));
 };
 
@@ -5590,26 +5636,7 @@ const FORGE={
     {n:'Chinelo Gigante',mat:{'Punhado de Borracha':25},coins:20,d:'Item: com a magia do Ar, voa muito rápido sobre um chinelo (mais devagar na água).'}],
   picaretas:PICKCOST.map(([m,q,c])=>{const o=ORES.find(x=>x.n===m),n='Picareta de '+m;
     return{n,mat:{[o.it]:q},coins:c,d:'Quebra rochedos até '+ORES[PICKS[n].tier].n+'.'}}),
-  armas:[
-    {n:'Espada de Basalto',gear:1,mat:{[ORES[0].it]:12},coins:30},
-    {n:'Espada de Cobalto',gear:1,mat:{[ORES[1].it]:10},coins:50},
-    {n:'Espada de Cobre',gear:1,mat:{[ORES[2].it]:10},coins:90},
-    {n:'Espada de Pirita',gear:1,mat:{[ORES[3].it]:10},coins:130},
-    {n:'Espada de Ferro',gear:1,mat:{[ORES[4].it]:10},coins:180},
-    {n:'Espada de Ouro',gear:1,mat:{[ORES[5].it]:10},coins:260},
-    {n:'Espada de Obsidiana',gear:1,mat:{[ORES[6].it]:10},coins:330},
-    {n:'Espada de Tungstênio',gear:1,mat:{[ORES[7].it]:10},coins:400},
-    {n:'Espada de Platina',gear:1,mat:{[ORES[8].it]:10},coins:600}],
-  armaduras:[
-    {n:'Armadura de Basalto',gear:1,mat:{[ORES[0].it]:20},coins:50},
-    {n:'Armadura de Cobalto',gear:1,mat:{[ORES[1].it]:18},coins:80},
-    {n:'Armadura de Cobre',gear:1,mat:{[ORES[2].it]:18},coins:130},
-    {n:'Armadura de Pirita',gear:1,mat:{[ORES[3].it]:18},coins:190},
-    {n:'Armadura de Ferro',gear:1,mat:{[ORES[4].it]:18},coins:260},
-    {n:'Armadura de Ouro',gear:1,mat:{[ORES[5].it]:18},coins:360},
-    {n:'Armadura de Obsidiana',gear:1,mat:{[ORES[6].it]:18},coins:470},
-    {n:'Armadura de Tungstênio',gear:1,mat:{[ORES[7].it]:18},coins:580},
-    {n:'Armadura de Platina',gear:1,mat:{[ORES[8].it]:18},coins:850}]};
+  armas:[],armaduras:[]};
 const forgeHas=r=>r.gear?(GEAR[r.n].t==='u'&&G.gear.owned.includes(r.n)):(G.items[r.n]||0)>0;
 const forgeCan=r=>!forgeHas(r)&&G.coins>=r.coins&&Object.keys(r.mat).every(k=>(G.items[k]||0)>=r.mat[k]);
 SCR.smith=()=>wrap(panel('Ferreiro',
@@ -5625,16 +5652,19 @@ SCR.forge=(p)=>{
     const mats=Object.keys(r.mat).map(k=>h('span',{style:'display:block;color:'+((G.items[k]||0)>=r.mat[k]?'#8cf08c':'#ff9a8a')},(G.items[k]||0)+'/'+r.mat[k]+' '+k));
     return h('div',{class:'row'},
       h('span',{class:'shopi'},mkIcon(itemKind(r.n),r.n,'big'),h('span',null,r.n,h('span',{class:'sub2'},r.gear&&!r.d?gearDesc(r.n).replace(/ · Qualidade.*/,'')+(A2W[r.n]?' · Golpe 2: '+A2W[r.n].n:''):(r.d||'')),h('span',{class:'sub2'},mats,r.coins?h('span',{style:'display:block;color:'+(G.coins>=r.coins?'#8cf08c':'#ff9a8a')},G.coins+'/'+r.coins+' pansas'):null))),
-      h('button',{class:'seg',style:'min-width:86px',...F(),disabled:has||!can,onclick:()=>{auInit();const gt=r.gear&&GEAR[r.n].t;if(gt==='w'||gt==='a')UI.go('forgeFx',{r});else UI.go('forgeGame',{r,n:0,hits:0,res:null,log:[]})}},has?'Já tem':'Forjar'));
+      h('button',{class:'seg',style:'min-width:86px',...F(),disabled:has||!can,onclick:()=>{auInit();const gt=r.gear&&GEAR[r.n].t;if(gt==='w'||gt==='a'||gt==='l')UI.go('forgeFx',{r});else UI.go('forgeGame',{r,n:0,hits:0,res:null,log:[]})}},has?'Já tem':'Forjar'));
   };
   let body;
   if(tab===0)body=h('div',null,FORGE.itens.map(card));
   else if(tab===1)body=h('div',null,h('p',{class:'hint'},'Cada picareta quebra rochedos até um certo minério. Os que ela não alcança aparecem como indestrutíveis.'),FORGE.picaretas.map(card));
-  else if(tab===2)body=h('div',null,h('p',{class:'hint'},'Funda, martele e resfrie. Quanto melhor a forja, melhor a espada (de −10% a +25% de ataque).'),FORGE.armas.map(card));
-  else body=h('div',null,h('p',{class:'hint'},'Escolha o minério e a quantidade: quanto mais minério, maior a chance de sair um peitoral. Depois é só forjar!'),
-    ORES.map((o,i)=>{const have=G.items[o.it]||0,own=ARMP.reduce((s,a)=>s+G.gear.owned.filter(x=>x===a.k+' de '+o.n).length,0);
-      return h('div',{class:'row'},h('span',{class:'shopi'},mkIcon('a','Armadura de '+o.n,'big'),h('span',null,o.n,h('span',{class:'sub2'},'Capacete · Peitoral · Botas ('+own+(own===1?' peça':' peças')+')'),h('span',{class:'sub2',style:'color:'+(have>=ARMMIN?'#8cf08c':'#ff9a8a')},have+' '+o.it))),
-        h('button',{class:'seg',style:'min-width:86px',...F(),disabled:have<ARMMIN,onclick:()=>{auInit();sfx('ok');UI.go('forgeSel',{i,q:Math.min(have,Math.max(ARMMIN,10))})}},have<ARMMIN?'Faltam '+(ARMMIN-have):'Escolher'))}));
+  else{
+    const K=FK[tab===2?'w':'a'],ores=ORES.map((o,i)=>[o,G.items[o.it]||0]).filter(x=>x[1]>0),tot=ores.reduce((a,x)=>a+x[1],0),can=tot>=K.min;
+    body=h('div',null,
+      h('p',{class:'hint'},tab===2?'Escolha até 2 minérios (no máximo 30 de cada). Quanto mais minério, maior a chance de sair uma arma mais forte. O resultado é uma surpresa: pode sair Espada, Machado de dois lados, Marreta, Adagas, Manopla Simples ou Super Manoplas. Depois é só forjar!':'Escolha até 2 minérios (no máximo 30 de cada). Quanto mais minério, maior a chance de sair um peitoral. Depois é só forjar!'),
+      h('div',{class:'row'},h('span',{class:'shopi'},mkIcon(tab===2?'w':'a',tab===2?'Machado de Ferro':'Armadura de Ferro','big'),h('span',null,tab===2?'Forja de armas':'Forja de armaduras',h('span',{class:'sub2'},tab===2?'Espada · Machado · Marreta · Adagas · Manoplas':'Capacete · Peitoral · Botas'),h('span',{class:'sub2',style:'color:'+(can?'#8cf08c':'#ff9a8a')},'Minérios: '+tot+(can?'':' (mínimo '+K.min+')')))),
+        h('button',{class:'seg',style:'min-width:86px',...F(),disabled:!can,onclick:()=>{auInit();sfx('ok');UI.go('forgeSel',{kind:tab===2?'w':'a'})}},can?'Escolher':'Faltam '+(K.min-tot))),
+      ores.length?h('p',{class:'hint'},'Você tem: '+ores.map(x=>x[1]+' '+x[0].it).join(' · ')):null);
+  }
   return wrap(panel('Forja',h('p',null,'Suas pansas: '+G.coins),tabs,body,backBtn()));
 };
 /* minigame: 3 marteladas, acertar a zona verde em pelo menos 2 */
@@ -5677,34 +5707,66 @@ SCR.forgeGame=(pp)=>{
     bar,
     h('button',{class:'mi gold','data-first':1,style:'font-size:1.2em;padding:16px',...F(),onclick:strike},'MARTELAR!')));
 };
-/* ---- Forja de armaduras: escolha de minério e quantidade (estilo The Forge) ---- */
+/* ---- Forja de armaduras e armas: até 2 minérios (no máximo 30 de cada), resultado escondido ---- */
 const ARMP=[{k:'Capacete',t:'h',l:'Capacete'},{k:'Armadura',t:'a',l:'Peitoral'},{k:'Botas',t:'b',l:'Botas'}];
-const ARMMIN=4,ARMMAX=40,ARMCOIN=[3,5,7,10,14,20,26,32,45];
-const ARMW=[[4,{Botas:60,Capacete:35,Armadura:5}],[10,{Botas:35,Capacete:45,Armadura:20}],[18,{Botas:15,Capacete:35,Armadura:50}],[28,{Botas:5,Capacete:20,Armadura:75}]];
-function armChances(i,q){
-  const o=ORES[i],A=ARMW;let w;
-  if(q<=A[0][0])w=Object.assign({},A[0][1]);else if(q>=A[A.length-1][0])w=Object.assign({},A[A.length-1][1]);
-  else{let j=0;while(q>A[j+1][0])j++;const f=(q-A[j][0])/(A[j+1][0]-A[j][0]);w={};for(const k in A[j][1])w[k]=A[j][1][k]+(A[j+1][1][k]-A[j][1][k])*f}
-  const out=[];let tot=0;
-  for(const a of ARMP){const nm=a.k+' de '+o.n;tot+=w[a.k];out.push({a,nm,w:w[a.k]})}
-  out.forEach(x=>x.p=tot?x.w/tot:0);return out;
+const ARMCOIN=[3,5,7,10,14,20,26,32,45],FMAXO=30;
+const ARMW=[[4,{Botas:60,Capacete:35,Armadura:5}],[10,{Botas:35,Capacete:45,Armadura:20}],[18,{Botas:15,Capacete:35,Armadura:50}],[28,{Botas:5,Capacete:20,Armadura:75}],[45,{Botas:2,Capacete:12,Armadura:86}],[60,{Botas:1,Capacete:8,Armadura:91}]];
+const WPW=[[6,{espada:28,adagas:36,manopla:30,machado:4,marreta:1,super:1}],[12,{espada:30,adagas:24,manopla:22,machado:15,marreta:6,super:3}],[20,{espada:28,adagas:12,manopla:12,machado:24,marreta:16,super:8}],[30,{espada:22,adagas:6,manopla:6,machado:25,marreta:25,super:16}],[45,{espada:15,adagas:3,manopla:3,machado:22,marreta:30,super:27}],[60,{espada:10,adagas:1,manopla:1,machado:18,marreta:32,super:38}]];
+const WPN={espada:['Espada','Espada de '],machado:['Machado de dois lados','Machado de '],marreta:['Marreta','Marreta de '],adagas:['Adagas','Adagas de '],manopla:['Manopla Simples','Manopla de '],super:['Super Manoplas','Super Manoplas de ']};
+const FK={
+  a:{min:4,coin:1,tab:ARMW,parts:ARMP.map(a=>({k:a.k,l:a.l,pre:a.k+' de '})),icon:'Armadura de Ferro',ttl:'Forja de armadura'},
+  w:{min:6,coin:1.3,tab:WPW,parts:Object.keys(WPN).map(k=>({k,l:WPN[k][0],pre:WPN[k][1]})),icon:'Machado de Ferro',ttl:'Forja de arma'}};
+function fgInterp(A,q){
+  if(q<=A[0][0])return Object.assign({},A[0][1]);if(q>=A[A.length-1][0])return Object.assign({},A[A.length-1][1]);
+  let j=0;while(q>A[j+1][0])j++;const f=(q-A[j][0])/(A[j+1][0]-A[j][0]),w={};for(const k in A[j][1])w[k]=A[j][1][k]+(A[j+1][1][k]-A[j][1][k])*f;return w;
 }
-function armRoll(i,q){const c=armChances(i,q);let r=Math.random(),acc=0;for(const x of c){acc+=x.p;if(r<acc)return x.nm}return c.length?c[c.length-1].nm:null}
+/* ms = [{i:índice do minério,q:quantidade},...]; devolve as peças (com chance) e a divisão por minério */
+function fgChances(kind,ms){
+  const K=FK[kind],Q=ms.reduce((a,m)=>a+m.q,0),w=fgInterp(K.tab,Q);let tot=0;
+  const parts=K.parts.map(pt=>{tot+=w[pt.k];return{pt,w:w[pt.k]}});
+  parts.forEach(x=>x.p=tot?x.w/tot:0);
+  return{Q,parts,ores:ms.map(m=>({o:ORES[m.i],i:m.i,q:m.q,p:Q?m.q/Q:0}))};
+}
+function fgRoll(kind,ms){
+  const c=fgChances(kind,ms);let r=Math.random(),pt=c.parts[c.parts.length-1].pt,acc=0;
+  for(const x of c.parts){acc+=x.p;if(r<acc){pt=x.pt;break}}
+  r=Math.random();acc=0;let o=c.ores[c.ores.length-1].o;for(const x of c.ores){acc+=x.p;if(r<acc){o=x.o;break}}
+  return pt.pre+o.n;
+}
+const fgCost=(kind,ms)=>Math.round(ms.reduce((a,m)=>a+m.q*ARMCOIN[m.i],0)*FK[kind].coin);
 SCR.forgeSel=(pp)=>{
-  const t=UI.tmp;if(!t.init){t.init=1;Object.assign(t,pp||{})}
-  const o=ORES[t.i],have=G.items[o.it]||0,mx=Math.min(have,ARMMAX);
-  t.q=Math.max(ARMMIN,Math.min(mx,t.q||ARMMIN));
-  const q=t.q,coins=q*ARMCOIN[t.i],ch=armChances(t.i,q),can=G.coins>=coins&&have>=q&&ch.length>0;
-  const step=(d,l)=>h('button',{class:'seg',...F(),style:'flex:1 1 0;min-width:0',onclick:()=>{auInit();sfx('move');t.q=q+d;UI.refresh()}},l);
-  return wrap(panel('Forja de '+o.n,
-    h('p',null,'Quanto minério colocar na forja?'),
-    h('p',{style:'text-align:center;font-size:1.4em;font-weight:bold'},q+' / '+have+' '+o.it),
-    h('div',{class:'row',style:'gap:4px'},step(-5,'−5'),step(-1,'−1'),step(1,'+1'),step(5,'+5'),step(999,'Máx')),
+  const t=UI.tmp;if(!t.init){t.init=1;Object.assign(t,pp||{});
+    const have=ORES.map((o,i)=>[i,G.items[o.it]||0]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]);
+    t.A={i:have.length?have[0][0]:0,q:have.length?Math.min(have[0][1],10):1};t.B={i:-1,q:0}}
+  const K=FK[t.kind],hv=i=>i<0?0:(G.items[ORES[i].it]||0),A=t.A,B=t.B;
+  const lim=S=>Math.min(hv(S.i),FMAXO);
+  A.q=Math.max(1,Math.min(lim(A)||1,A.q));if(B.i>=0)B.q=Math.max(1,Math.min(lim(B)||1,B.q||1));else B.q=0;
+  const ms=[{i:A.i,q:A.q}];if(B.i>=0)ms.push({i:B.i,q:B.q});
+  const ch=fgChances(t.kind,ms),coins=fgCost(t.kind,ms),enough=ms.every(m=>hv(m.i)>=m.q)&&ch.Q>=K.min,can=G.coins>=coins&&enough;
+  const optsFor=(S,O,opt)=>{const l=ORES.map((o,i)=>i).filter(i=>hv(i)>0&&i!==O.i);if(opt)l.unshift(-1);return l.length?l:[S.i]};
+  const slot=(title,S,O,opt)=>{
+    const l=optsFor(S,O,opt),pos=Math.max(0,l.indexOf(S.i));
+    const go=d=>{auInit();sfx('move');S.i=l[(pos+d+l.length)%l.length];if(S.i<0)S.q=0;else S.q=Math.min(S.q||10,lim(S));UI.refresh()};
+    const step=(d,lb)=>h('button',{class:'seg',...F(),style:'flex:1 1 0;min-width:0',onclick:()=>{auInit();sfx('move');S.q=(S.q||0)+d;UI.refresh()}},lb);
+    return h('div',{style:'margin:8px 0;padding:8px;border:2px solid #d4daf0;border-radius:10px'},
+      h('div',{class:'hint'},title),
+      h('div',{class:'row',style:'gap:4px'},
+        h('button',{class:'seg',...F(),style:'flex:0 0 44px',disabled:l.length<2,onclick:()=>go(-1)},'◀'),
+        h('span',{style:'flex:1;text-align:center;font-weight:bold'},S.i<0?'Nenhum':ORES[S.i].n),
+        h('button',{class:'seg',...F(),style:'flex:0 0 44px',disabled:l.length<2,onclick:()=>go(1)},'▶')),
+      S.i<0?null:h('p',{style:'text-align:center;font-size:1.25em;font-weight:bold;margin:4px 0'},S.q+' / '+hv(S.i)+' '+ORES[S.i].it+(hv(S.i)>FMAXO?' (máx. '+FMAXO+')':'')),
+      S.i<0?null:h('div',{class:'row',style:'gap:4px'},step(-5,'−5'),step(-1,'−1'),step(1,'+1'),step(5,'+5'),step(999,'Máx')));
+  };
+  return wrap(panel(K.ttl,
+    h('p',{class:'hint'},'Até 2 minérios diferentes, no máximo '+FMAXO+' de cada. Total mínimo: '+K.min+'.'),
+    slot('Minério 1',A,B,false),slot('Minério 2 (opcional)',B,A,true),
+    h('p',{style:'text-align:center;font-weight:bold'},'Total: '+ch.Q+' minérios'+(ch.Q<K.min?' (faltam '+(K.min-ch.Q)+')':'')),
+    ms.length>1?h('p',{class:'hint'},'Divisão do material: '+ch.ores.map(x=>Math.round(x.p*100)+'% '+x.o.n).join(' · ')+' (quanto mais de um minério, mais chance de sair dele).'):null,
     h('p',{class:'hint'},'Chance de sair:'),
-    ch.map(x=>h('div',{style:'margin:6px 0'},h('div',{style:'display:flex;justify-content:space-between'},h('span',null,x.a.l+' ('+x.nm+')'),h('b',null,Math.round(x.p*100)+'%')),
+    ch.parts.map(x=>h('div',{style:'margin:6px 0'},h('div',{style:'display:flex;justify-content:space-between'},h('span',null,x.pt.l),h('b',null,Math.round(x.p*100)+'%')),
       h('div',{style:'height:10px;background:#cfd6ea;border-radius:5px;overflow:hidden'},h('div',{style:'height:100%;width:'+Math.round(x.p*100)+'%;background:#e8883a'})))),
     h('p',{class:'hint',style:'color:'+(G.coins>=coins?'#2f8f3f':'#c0392b')},'Custo: '+coins+' pansas (você tem '+G.coins+')'),
-    h('button',{class:'mi gold','data-first':1,...F(),disabled:!can,onclick:()=>{auInit();const nm=armRoll(t.i,q);if(!nm)return;UI.go('forgeFx',{r:{n:nm,gear:1,hide:1,mat:{[o.it]:q},coins}})}},'Forjar'),
+    h('button',{class:'mi gold','data-first':1,...F(),disabled:!can,onclick:()=>{auInit();const nm=fgRoll(t.kind,ms);if(!nm||!GEAR[nm])return;const mat={};for(const m of ms)mat[ORES[m.i].it]=m.q;UI.go('forgeFx',{r:{n:nm,gear:1,hide:1,mat,coins}})}},'Forjar'),
     backBtn('Voltar')));
 };
 
@@ -5714,7 +5776,7 @@ function forgeTier(s){return s<0.35?0:s<0.55?1:s<0.72?2:s<0.86?3:4}
 SCR.forgeFx=(pp)=>{
   const p=UI.tmp;if(!p.init){p.init=1;Object.assign(p,pp||{},{st:'melt',sc:{},hm:{n:0,log:[],s:0},temp:0.35,inz:0,tm:0,started:false,hold:false})}
   const r=p.r,tok=p.tok=(p.tok||0)+1,alive=()=>UI.tmp===p&&p.tok===tok&&document.getElementById('fgx');
-  const isW=GEAR[r.n].t==='w',ttl=r.hide&&p.st!=='done'?'Forjando uma peça…':'Forjando '+r.n;
+  const gt0=GEAR[r.n].t,isW=gt0==='w',ttl=r.hide&&p.st!=='done'?'Forjando uma peça…':'Forjando '+r.n;
   const STX={melt:['Fundir','Segure AQUECER para esquentar o metal e solte para esfriar. Mantenha a barrinha na zona laranja.',1],hammer:['Martelar','Aperte MARTELAR quando a barrinha passar pela zona verde. O centro vale mais.',2],quench:['Resfriar','Aperte RESFRIAR quando a barrinha estiver sobre a zona azul.',3]};
   if(p.st!=='done'&&!p.rdy){
     if(p.cd==null)p.cd=3;
@@ -5789,16 +5851,16 @@ SCR.forgeFx=(pp)=>{
     p.q=forgeTier(tot);p.ok=forgeCan(r);
     if(p.ok){
       for(const k in r.mat){G.items[k]-=r.mat[k];if(G.items[k]<=0)delete G.items[k]}
-      G.coins-=r.coins;if(GEAR[r.n])G.gear.owned.push(r.n);{const ok=Object.keys(r.mat)[0];fgAdd(r.n,p.q,ok,r.mat[ok])}sfx(p.q>=3?'learn':'item');autoSave(true);hpHud();
+      G.coins-=r.coins;if(GEAR[r.n])G.gear.owned.push(r.n);{const ks=Object.keys(r.mat);fgAdd(r.n,p.q,ks[0],r.mat[ks[0]],ks[1],r.mat[ks[1]])}sfx(p.q>=3?'learn':'item');autoSave(true);hpHud();
     }
   }
-  const x=GEAR[r.n],val=isW?fmtN(x.atk*QM[p.q])+' de ataque':fmtN(x.def*QM[p.q])+' de defesa';
+  const x=GEAR[r.n],val=isW?fmtN(x.atk*QM[p.q])+' de ataque':fmtN(x.def*QM[p.q])+' de defesa'+(x.fist?' e +'+fmtN(x.fist*QM[p.q])+' nos punhos':'');
   const pc=v=>Math.round((v||0)*100)+'%';
   return wrap(panel(p.ok?'Forja concluída!':'Não foi possível forjar',
     p.ok?h('p',{style:'font-size:1.15em;color:#b8770a;font-weight:bold'},r.n+' · Qualidade '+QN[p.q]):h('p',null,'Faltaram materiais ou pansas.'),
     p.ok?h('p',null,'+'+val+(QM[p.q]>1?' (+'+Math.round((QM[p.q]-1)*100)+'%)':QM[p.q]<1?' (−'+Math.round((1-QM[p.q])*100)+'%)':'')):null,
     h('p',{class:'hint'},'Fundir '+pc(sc.melt)+' · Martelar '+pc(sc.hammer)+' · Resfriar '+pc(sc.quench)),
-    p.ok&&!isW?h('p',{class:'hint'},'Equipe no Inventário para ver a armadura no personagem.'):null,
+    p.ok&&!isW?h('p',{class:'hint'},gt0==='l'?'Equipe no Inventário (Luvas).':'Equipe no Inventário para ver a armadura no personagem.'):null,p.ok&&isW&&GEAR[r.n].wf?h('p',{class:'hint'},WPN[GEAR[r.n].wf][0]+': veja as habilidades em Golpes.'):null,
     backBtn('Voltar à forja')));
 };
 SCR.imara=p=>wrap(panel('Mestra Imara',
@@ -6065,7 +6127,7 @@ function meiriVisit(n){
   choose('Pagar '+cost+' pansas para entrar na Sala Fantasma? (você tem '+G.coins+')',['Pagar e entrar','Agora não'],i=>{
     if(i!==0)return;
     if(G.coins<cost)return;
-    G.coins-=cost;G.flags.gvis=1;sfx('item');hpHud();
+    G.coins-=cost;G.flags.gvis=1;G.flags.gmei=1;sfx('item');hpHud();
     startWarp({to:'fantasma',tx:9,ty:RH-2,dir:1});
   },false);
 }
@@ -6151,7 +6213,22 @@ function drawMeiri(gc,x,y,t){
 
 /* ---------- Notícias ---------- */
 const NEWS=[
- {v:'0.26',t:'Fantasmas guardados e IA nova',l:[
+ {v:'0.27',d:'14/12/2026 às 21:15',t:'Forja de armas, 2 minérios e 5 armas novas',l:[
+  'Correção: as tábuas do chão da Doca da Vila tinham virado parede (conflito com a tábua nova do Koriki). Dá para passar e falar com o Tomate Math de novo (saiu como versão 0.26.1).',
+  'Notícias agora mostra a data e a hora em que cada versão foi lançada (as versões mais antigas, de que não sei o horário, ficam sem).',
+  'Todos os botões da tela inicial agora têm o mesmo estilo e tamanho dos da tela de Notícias.',
+  'Inimigos paralisados soltam brilhos brancos.',
+  'Armadura: dá para juntar até 2 minérios diferentes, no máximo 30 de cada (pode ser 30 + 30). A chance de cada peça muda com o total de minérios (até 60) e a chance de sair de cada minério acompanha a quantidade colocada. O resultado continua escondido.',
+  'Forja de armas agora é igual à de armaduras: escolha os minérios e o resultado é surpresa. Pode sair Espada, Machado de dois lados, Marreta, Adagas, Manopla Simples ou Super Manoplas, cada uma nas 9 versões de minério (Basalto até Platina). Mais minério = mais chance das armas raras.',
+  'Machado de dois lados: Hab. 1 gira devagar enquanto o botão está SEGURADO, bom dano em volta, sem recarga e sem estamina (nenhuma mira muda algo). Hab. 2 bate no chão e abre uma trilha de terra de 4 tiles que se enterra em 1,4s (recarga 6s, 5 de estamina, só a bolinha mira).',
+  'Manopla Simples: igual às Luvas de Couro, mas feita de minério (bônus nos punhos, defesa e 30% de paralisar no Soco duplo).',
+  'Super Manoplas (com espinhos): Hab. 1 dá dois socos; o segundo bate 2x mais forte e tem 30% de paralisar por 2s. Depois dos dois, recarrega em 1,2s; se usar só um e esperar 2,5s, volta ao primeiro. As duas miras funcionam. Hab. 2 bate no chão com as duas manoplas e machuca em volta (recarga 8s, 10 de estamina, sem mira).',
+  'Marreta: Hab. 1 joga a marreta para trás e a derruba no chão (1,2s de animação, muito dano em área, recarga 0,5s, as duas miras funcionam). Hab. 2 é um pulo grande e rápido para onde você olha (de 1 a 6 tiles, até 7,5 se ajustar para o inimigo mais próximo; recarga 9s, 8 de estamina, sem mira).',
+  'Adagas: Hab. 1 dá até 20 golpes em 5s com alcance bem curto; só funciona com a mira travada. Hab. 2 é uma investida de 4 tiles que atravessa os inimigos e causa muito dano (bolinha, recarga 14s, 10 de estamina).',
+  'Fantasmas: cada fantasma (Sêxtuplos, Maçã de Ouro e Erva Doce) agora tem o próprio nível, separado, como as armas e as luvas. O nível que você já tinha ficou com o fantasma atual.',
+  'Sem mais textos de instrução ao começar um novo jogo. A Mestra Imara só conversa a partir do nível 6 e o Homem de Preto a partir do nível 8. Ao sair da Sala Fantasma depois de entrar pela Meiri, você reaparece no Ponto de Renascimento (sua casa).',
+  'Loja: ao tocar em Vender, a mochila abre e você escolhe o item que quer vender.']},
+ {v:'0.26',d:'13/12/2026 às 22:30',t:'Fantasmas guardados e IA nova',l:[
   'Novo botão Notícias na tela inicial (este que você está lendo).',
   'Vibração de controle: liga e desliga em Opções > Controle, com intensidade. Vibra ao tomar dano, ao desmaiar, ao explodir as tábuas e ao ganhar fantasma.',
   'No mapa (item Mapa), o analógico direito do controle move a visão.',
@@ -6163,7 +6240,7 @@ const NEWS=[
   'Sorteio de fantasma corrigido: nunca repete o último que saiu nem o que você já tem.',
   'Nova NPC fantasma Meiri na Vila Abandonada (X 29, Y 3): só quem tem fantasma a vê, e dá para atravessá-la. Ela guarda até 3 fantasmas e leva você à Sala Fantasma por 40 x seu nível em pansas.',
   'Novo fantasma obtido de novo: você escolhe entre salvar em um espaço, equipar ou deixar para lá.']},
- {v:'0.25',t:'Casas, beco e Vila Abandonada',l:[
+ {v:'0.25',d:'13/12/2026 às 17:20',t:'Casas, beco e Vila Abandonada',l:[
   'A bolinha de mira agora fica a no máximo 5 tiles do personagem e o acompanha, até nos cantos do mapa.',
   'Habilidade 1 do Ar: cada projétil com 2,5 de dano a menos. Maça de Ouro: habilidades 1 e 2 com o dobro de dano.',
   'Todas as casas da Vila Verdelume, Vila Koriki e Campos Dourados têm porta e interior, algumas com NPCs e outras vazias com baús.',
@@ -6252,11 +6329,302 @@ SCR.news=()=>{
   const t=UI.tmp;t.open=t.open||{0:true};
   const parts=[];
   NEWS.forEach((n,i)=>{
-    parts.push(mi((t.open[i]?'▼ ':'▶ ')+'Versão '+n.v+': '+n.t,()=>{t.open[i]=!t.open[i];UI.refresh()},i===0?'gold':'sub'));
+    parts.push(mi([(t.open[i]?'▼ ':'▶ ')+'Versão '+n.v+': '+n.t,n.d?h('small',null,'Lançada em '+n.d):null],()=>{t.open[i]=!t.open[i];UI.refresh()},'tb'));
     if(t.open[i])parts.push(h('ul',{class:'hint',style:'text-align:left;margin:4px 6px 10px 18px;padding:0'},...n.l.map(x=>h('li',{style:'margin:3px 0'},x))));
   });
   return wrap(panel('Notícias',h('p',{class:'hint'},'Tudo que já veio ao jogo. Toque em uma versão para abrir ou fechar.'),...parts,backBtn()));
 };
+
+/* ===== v0.27: armas novas (Machado de dois lados, Marreta, Adagas, Manopla Simples, Super Manoplas) ===== */
+const SWATK=[3.5,3.8,4,5,6,7,8,9,11],CAPDEF=[1,1.2,1.5,2,2.5,2.8,3.3,4,5],SWSELL=[25,35,45,60,80,130,180,220,330];
+/* famílias novas: t = tipo do equipamento; ak/fk/dk = fator de ataque/punho/defesa sobre a tabela de espadas; sk = fator do preço */
+const WFD={
+  machado:{pre:'Machado de ',t:'w',ak:0.95,sk:1.2,nm:'Machado de dois lados'},
+  marreta:{pre:'Marreta de ',t:'w',ak:1.05,sk:1.4,nm:'Marreta'},
+  adagas:{pre:'Adagas de ',t:'w',ak:0.4,sk:0.7,nm:'Adagas'},
+  manopla:{pre:'Manopla de ',t:'l',fk:0.7,dk:0.7,sk:0.8,nm:'Manopla Simples'},
+  super:{pre:'Super Manoplas de ',t:'l',fk:0.85,dk:0.9,sk:1.6,nm:'Super Manoplas'}
+};
+/* como cada habilidade se comporta (texto e números) */
+const WFI={
+  machado:{
+    h1:{n:'Giro do machado',s:'Giro',cd:0,cost:0,d:'Gira devagar com o machado e causa bom dano em volta. Só funciona com o botão SEGURADO. Nenhuma mira muda algo. Sem recarga e sem gastar estamina.'},
+    h2:{n:'Trilha de terra',s:'Trilha',cd:6,cost:5,d:'Bate forte no chão e abre um caminho de terra de 4 tiles que se enterra depois de 1,4s. Só a bolinha de mira funciona. Gasta 5 de estamina.'}},
+  marreta:{
+    h1:{n:'Marretada',s:'Marretada',cd:0.5,cost:0,d:'Joga a marreta para trás e a derruba com força no chão: muito dano em área. A animação dura 1,2s. Funciona com as duas miras. Sem estamina.'},
+    h2:{n:'Salto da marreta',s:'Salto',cd:9,cost:8,d:'Pulo grande e rápido para onde você está olhando (até 6 tiles; mínimo de 1). Ajusta um pouco para cair no inimigo mais próximo (até 7,5 tiles). Dano em área ao cair. Nenhuma mira funciona. Gasta 8 de estamina.'}},
+  adagas:{
+    h1:{n:'Facadas',s:'Facadas',cd:0.25,cost:0,d:'Até 20 golpes em 5s, com alcance bem pequeno. Só funciona com a mira travada. Sem estamina.'},
+    h2:{n:'Investida',s:'Investida',cd:14,cost:10,d:'Investida de 4 tiles para a frente que atravessa os inimigos e causa muito dano. Funciona com a bolinha de mira. Gasta 10 de estamina.'}},
+  super:{
+    h1:{n:'Socos espinhosos',s:'2 socos',cd:0.35,cost:0,d:'Dois socos: o segundo dá o dobro do dano e tem 30% de chance de paralisar por 2s. Depois dos dois, recarrega em 1,2s. Se usar só um e esperar 2,5s, volta para o primeiro. As duas miras funcionam. Sem estamina.'},
+    h2:{n:'Pancada dupla',s:'Pancada',cd:8,cost:10,d:'Bate no chão com as duas manoplas e causa dano em volta. Nenhuma mira funciona. Gasta 10 de estamina.'}}
+};
+/* miras aceitas por habilidade: both = bolinha e mira travada, dot = só a bolinha, lock = só a travada, none = nenhuma (vale para onde o jogador olha) */
+const AIMM={machado:['none','dot'],marreta:['both','none'],adagas:['lock','dot'],super:['both','none']};
+(function(){
+  ORES.forEach((o,i)=>{
+    for(const f in WFD){
+      const d=WFD[f],n=d.pre+o.n;
+      GEAR[n]=d.t==='w'?{t:'w',atk:Math.round(SWATK[i]*d.ak*100)/100,wf:f}:{t:'l',def:Math.round(CAPDEF[i]*d.dk*100)/100,fist:Math.round(SWATK[i]*d.fk*10)/10,gf:f};
+      SELL[n]=Math.round(SWSELL[i]*d.sk);
+      if(d.t==='w')A2W[n]=WFI[f].h2;
+    }
+  });
+})();
+const famOf=n=>{const x=GEAR[n];return x?(x.wf||x.gf||null):null};
+/* família ativa no golpe selecionado (null = comportamento normal) */
+function curFam(){
+  const gk=curGolpe();
+  if(gk==='arma'){const w=GEAR[G.gear.weapon];return w&&w.wf||null}
+  if(gk==='punhos'){const g=GEAR[G.gear.gloves];return g&&g.gf==='super'?'super':null}
+  return null;
+}
+function wfInfo(k,i){
+  let f=null;
+  if(k==='arma'){const w=GEAR[G.gear.weapon];f=w&&w.wf}
+  else if(k==='punhos'){const g=GEAR[G.gear.gloves];f=g&&g.gf==='super'?'super':null}
+  return f&&WFI[f]?WFI[f]['h'+(i+1)]:null;
+}
+const aimModeOf=ab=>{const f=curFam();return f&&AIMM[f]?AIMM[f][ab]:'both'};
+/* ajusta a direção do golpe conforme a mira aceita; true = já tratou (não usar a mira padrão) */
+function aimModeSet(ab){
+  const md=aimModeOf(ab);if(md==='both')return false;
+  const p=G.p,q=DIRS[p.dir]||[0,1];
+  if(md==='none'){p.ax=q[0];p.ay=q[1];G.aimOff=Math.max(G.aimOff||0,0.35);return true}
+  if(md==='dot'){
+    const d=aimDir();if(d){p.ax=d[0];p.ay=d[1];faceDir(p,d[0],d[1])}else{p.ax=q[0];p.ay=q[1]}
+    return true;
+  }
+  return true;
+}
+function v27Pay(gk){const A=abilInfo(gk,1);if(!payCost(A.cost)){setCd(gk,1,0.25);return false}setCd(gk,1,A.cd);return true}
+const pcen=()=>[G.p.px+8,G.p.py+BY+BH/2];
+function mobsIn(cx,cy,r,fn){for(const e of G.mobs){if(e.dead)continue;const dx=e.px+8-cx,dy=e.py+BY+BH/2-cy,d=Math.hypot(dx,dy);if(d<=r)fn(e,dx,dy,d)}}
+const solidPx=(x,y)=>{const m=G.map,tx=Math.floor(x/TS),ty=Math.floor(y/TS);return !inb(m,tx,ty)||SOLID.has(m.t[ty][tx])};
+
+/* ---- habilidade 1 (chamada por playerAttack; undefined = usa o golpe normal) ---- */
+function wfH1(gk){
+  const f=curFam();if(!f)return undefined;
+  const p=G.p;
+  if(f==='machado'){
+    const a=G.axe||(G.axe={t:0,tk:0,hold:0,ang:0});
+    if(!(a.hold>0)){a.t=0;a.tk=0}
+    a.hold=0.12;G.aimOff=Math.max(G.aimOff||0,0.2);return true;
+  }
+  if(f==='marreta'){
+    if(G.hamm)return true;
+    const [ax,ay]=unit(p.ax,p.ay);
+    G.hamm={t:0,ax,ay,hit:0,atk:atkFor('arma')*4,w:G.gear.weapon};
+    setCd('arma',0,1.2+0.5);sfx('swing');G.aimOff=1.2;return true;
+  }
+  if(f==='adagas'){
+    if(!G.lock){
+      setCd('arma',0,0.3);sfx('back');
+      const t=performance.now();if(!G.dgT||t-G.dgT>1800){G.dgT=t;toast('As Adagas só funcionam com a mira travada (use o botão de mira em um inimigo).')}
+      return true;
+    }
+    setCd('arma',0,0.25);
+    const [ax,ay]=unit(p.ax,p.ay),[cx,cy]=pcen(),atk=atkFor('arma');
+    G.swing=G.swingMax=0.12;G.swingK='stab';G.swingA=Math.atan2(ay,ax);G.swingAt=atk;sfx('swing');
+    let hit=0;
+    for(const e of G.mobs){
+      if(e.dead||hit>=1)continue;
+      const dx=e.px+8-cx,dy=e.py+BY+BH/2-cy,fw=dx*ax+dy*ay,l=Math.abs(dx*ay-dy*ax);
+      if(fw>-4&&fw<TS*1.15&&l<TS*0.7){hit++;hitMob(e,atk,{k:'arma',w:G.gear.weapon})}
+    }
+    return true;
+  }
+  if(f==='super'){
+    const st=G.sm||(G.sm={n:0,t:0});
+    if(st.n===1&&G.play-st.t>2.5)st.n=0;/* esperou demais: volta para o primeiro soco */
+    const second=st.n===1,atk=atkFor('punhos')*(second?2:1),[ax,ay]=unit(p.ax,p.ay),[cx,cy]=pcen();
+    setCd('punhos',0,second?1.2:0.35);st.n=second?0:1;st.t=G.play;
+    G.swing=G.swingMax=0.16;G.swingK=second?'sspike2':'sspike';G.swingA=Math.atan2(ay,ax);G.swingAt=atk;sfx('hit');
+    let hit=0;
+    for(const e of G.mobs){
+      if(e.dead||hit>=2)continue;
+      const dx=e.px+8-cx,dy=e.py+BY+BH/2-cy,fw=dx*ax+dy*ay,l=Math.abs(dx*ay-dy*ax);
+      if(fw>-6&&fw<TS*1.5&&l<TS*0.9){
+        hit++;
+        const fx=second&&Math.random()<0.3?{push:{vx:ax*140,vy:ay*140,t:0.2},stun:2,paral:2}:(second?{push:{vx:ax*140,vy:ay*140,t:0.2}}:null);
+        hitMob(e,atk,{k:'punhos'},fx);
+      }
+    }
+    return true;
+  }
+  return undefined;
+}
+/* ---- habilidade 2 ---- */
+function wfH2(gk){
+  const f=curFam();if(!f)return undefined;
+  const p=G.p;
+  if(!v27Pay(gk))return true;
+  const [ax,ay]=unit(p.ax,p.ay),[cx,cy]=pcen(),ang=Math.atan2(ay,ax),atkW=atkFor(gk==='punhos'?'punhos':'arma');
+  if(f==='machado'){
+    G.swing=G.swingMax=0.3;G.swingK='axe';G.swingA=ang;sfx('terra');
+    const done=new Set();
+    for(let i=1;i<=4;i++){
+      const ex=cx+ax*TS*i,ey=cy+ay*TS*i;
+      if(solidPx(ex,ey))break;
+      G.sched.push({t:0.12+0.08*(i-1),fn:()=>{
+        G.vfx.push({k:'dirt',x:ex,y:ey+4,t:0,life:1.4});G.shake=Math.max(G.shake,0.08);sfx('hit');
+        mobsIn(ex,ey,TS*0.95,(e)=>{if(done.has(e))return;done.add(e);hitMob(e,atkW*2.6,{k:'arma',w:G.gear.weapon},{push:{vx:ax*70,vy:ay*70,t:0.15},stun:0.6})});
+      }});
+    }
+    return true;
+  }
+  if(f==='marreta'){
+    let ux=ax,uy=ay,dist=6*TS,best=null,bd=1e9;
+    for(const e of G.mobs){
+      if(e.dead)continue;
+      const dx=e.px+8-cx,dy=e.py+BY+BH/2-cy,d=Math.hypot(dx,dy);
+      if(d<TS*0.9||d>7.5*TS)continue;
+      if((dx*ax+dy*ay)/d<0.75)continue;/* só inimigos mais ou menos à frente */
+      if(d<bd){bd=d;best=e}
+    }
+    if(best){const dx=best.px+8-cx,dy=best.py+BY+BH/2-cy;ux=dx/bd;uy=dy/bd;dist=Math.min(7.5*TS,bd)}
+    dist=Math.max(TS,Math.min(7.5*TS,dist));
+    G.slam={t:0,dx:ux*dist,dy:uy*dist,hit:0,atk:atkW*3,w:G.gear.weapon,dur:0.4,h:16,rad:TS*1.7,push:150,stun:0.6,big:1};
+    G.ghost=Math.max(G.ghost||0,0.7);sfx('dash');G.swing=0;faceDir(p,ux,uy);
+    return true;
+  }
+  if(f==='adagas'){
+    G.dag={x:ax,y:ay,left:4*TS,hit:new Set(),atk:atkW*9,w:G.gear.weapon,tr:[[cx,cy]]};
+    G.ghost=Math.max(G.ghost||0,0.35);sfx('dash');G.swing=0;
+    return true;
+  }
+  if(f==='super'){
+    G.swing=G.swingMax=0.22;G.swingK='dpunho';G.swingA=ang;sfx('terra');G.shake=Math.max(G.shake,0.2);
+    G.vfx.push({k:'slam',x:cx,y:cy+3,t:0,life:0.4});
+    mobsIn(cx,cy,TS*1.8,(e,dx,dy,d)=>{const [ux,uy]=unit(dx||0.01,dy);hitMob(e,atkW*3,{k:'punhos'},{push:{vx:ux*130,vy:uy*130,t:0.2},stun:0.5})});
+    return true;
+  }
+  return undefined;
+}
+/* ---- atualização (chamada em updateSpells) ---- */
+function v27Update(dt){
+  G.aimOff=Math.max(0,(G.aimOff||0)-dt);
+  const p=G.p;if(!p)return;
+  const a=G.axe;
+  if(a){
+    if(G.dead||G.slam||G.dag||G.hamm||curFam()!=='machado'||G.map&&G.map.nc)a.hold=0;
+    if(a.hold>0){
+      a.hold-=dt;a.t+=dt;a.ang+=dt*6.2;a.tk+=dt;
+      if(a.t>=0.3&&a.tk>=0.5){/* um lado do machado passa a cada meia volta */
+        a.tk-=0.5;const atk=atkFor('arma'),[cx,cy]=pcen();sfx('swing');
+        mobsIn(cx,cy,TS*1.75,(e,dx,dy,d)=>{const [ux,uy]=unit(dx||0.01,dy);hitMob(e,atk,{k:'arma',w:G.gear.weapon},{push:{vx:ux*60,vy:uy*60,t:0.12}})});
+      }
+    }else{a.t=0;a.tk=0}
+  }
+  const hm=G.hamm;
+  if(hm){
+    hm.t+=dt;
+    if(hm.t>=0.85&&!hm.hit){
+      hm.hit=1;const [cx,cy]=pcen(),ix=cx+hm.ax*TS*1.1,iy=cy+hm.ay*TS*1.1;
+      G.vfx.push({k:'bslam',x:ix,y:iy+3,t:0,life:0.5});G.shake=Math.max(G.shake,0.35);sfx('terra');if(typeof padRumble==='function')padRumble(220,0.9,0.7);
+      mobsIn(ix,iy,TS*1.7,(e,dx,dy,d)=>{const [ux,uy]=unit(dx||0.01,dy);hitMob(e,hm.atk,{k:'arma',w:hm.w},{push:{vx:ux*140,vy:uy*140,t:0.2},stun:0.7})});
+    }
+    if(hm.t>=1.2||G.dead||G.map&&G.map.nc)G.hamm=null;
+  }
+  const dg=G.dag;
+  if(dg){
+    const step=Math.min(TS*30*dt,dg.left),mv=moveEnt(p,dg.x*step,dg.y*step);
+    dg.left-=step;p.moving=true;p.st=1+((G.t*20)|0)%2;p.z=0;
+    const [cx,cy]=pcen();dg.tr.push([cx,cy]);if(dg.tr.length>12)dg.tr.shift();
+    G.ghost=Math.max(G.ghost||0,0.12);
+    mobsIn(cx,cy,TS*1.0,(e)=>{if(dg.hit.has(e))return;dg.hit.add(e);hitMob(e,dg.atk,{k:'arma',w:dg.w},{push:{vx:dg.x*90,vy:dg.y*90,t:0.15},stun:0.4})});
+    if(!mv||dg.left<=0.5||G.dead){G.dag=null;G.vfx.push({k:'puff',x:cx,y:cy+6,t:0,life:0.25})}
+  }
+}
+
+/* ---- desenho ---- */
+function drawSwing27(px,py,cam,S){
+  const k=1-S.sw/(S.mx||0.2),fa=S.a||0,d=[Math.cos(fa),Math.sin(fa)],cx=px+8-cam.x,cy=py+9-cam.y;
+  if(S.k==='sspike'||S.k==='sspike2'){
+    const big=S.k==='sspike2',dist=3+Math.sin(k*Math.PI)*(big?14:11),mc=matCols(S.g||G.gear.gloves||'Ferro');
+    const fx=cx+d[0]*dist,fy=cy+d[1]*dist;g.save();
+    g.fillStyle=mc[0];g.strokeStyle='#1d2540';g.lineWidth=1.2;g.beginPath();g.arc(fx,fy,big?4.2:3.4,0,6.283);g.fill();g.stroke();
+    g.strokeStyle='#ffffff';g.lineWidth=1.3;g.lineCap='round';
+    for(let i=-1;i<=1;i++){const a=fa+i*0.7;g.beginPath();g.moveTo(fx+Math.cos(a)*3.4,fy+Math.sin(a)*3.4);g.lineTo(fx+Math.cos(a)*(big?7.5:6.2),fy+Math.sin(a)*(big?7.5:6.2));g.stroke()}
+    if(big){g.globalAlpha=0.5*(1-k);g.strokeStyle='#ffe066';g.lineWidth=2;g.beginPath();g.arc(fx,fy,7+k*5,0,6.283);g.stroke()}
+    g.restore();return true;
+  }
+  if(S.k==='stab'){
+    const dist=4+Math.sin(k*Math.PI)*9,mc=matCols(S.w||'Ferro');g.save();g.lineCap='round';
+    for(const o of [-3,3]){const ox=cx-d[1]*o+d[0]*dist,oy=cy+d[0]*o+d[1]*dist;
+      g.strokeStyle='#1d2540';g.lineWidth=3;g.beginPath();g.moveTo(ox-d[0]*2,oy-d[1]*2);g.lineTo(ox+d[0]*6,oy+d[1]*6);g.stroke();
+      g.strokeStyle=mc[0];g.lineWidth=1.8;g.beginPath();g.moveTo(ox-d[0]*2,oy-d[1]*2);g.lineTo(ox+d[0]*6,oy+d[1]*6);g.stroke()}
+    g.restore();return true;
+  }
+  if(S.k==='axe'){
+    const mc=matCols(S.w||'Ferro'),a=fa-2.3+k*2.4,ca=Math.cos(a),sa=Math.sin(a),hx=cx+ca*15,hy=cy+sa*15;g.save();g.lineCap='round';
+    g.strokeStyle='#6b4a28';g.lineWidth=2;g.beginPath();g.moveTo(cx+ca*3,cy+sa*3);g.lineTo(hx,hy);g.stroke();
+    g.strokeStyle=mc[1];g.lineWidth=4;g.beginPath();g.moveTo(hx-sa*5,hy+ca*5);g.lineTo(hx+sa*5,hy-ca*5);g.stroke();
+    g.strokeStyle=mc[0];g.lineWidth=2.4;g.beginPath();g.moveTo(hx-sa*5,hy+ca*5);g.lineTo(hx+sa*5,hy-ca*5);g.stroke();
+    g.restore();return true;
+  }
+  return false;
+}
+function drawV27(ppx,ppy,cam){
+  const cx=ppx+8-cam.x,cy=ppy+9-cam.y,p=G.p;
+  const a=G.axe;
+  if(a&&a.hold>0&&a.t>0.05){
+    const mc=matCols(G.gear.weapon||'Ferro');g.save();g.lineCap='round';
+    g.globalAlpha=0.3;g.strokeStyle='#ffffff';g.lineWidth=2;g.beginPath();g.arc(cx,cy,TS*1.15,a.ang-2.2,a.ang);g.stroke();g.beginPath();g.arc(cx,cy,TS*1.15,a.ang+Math.PI-2.2,a.ang+Math.PI);g.stroke();
+    g.globalAlpha=1;
+    for(let s=0;s<2;s++){
+      const an=a.ang+s*Math.PI,ca=Math.cos(an),sa=Math.sin(an),hx=cx+ca*15,hy=cy+sa*15;
+      g.strokeStyle='#6b4a28';g.lineWidth=2;g.beginPath();g.moveTo(cx+ca*3,cy+sa*3);g.lineTo(hx,hy);g.stroke();
+      g.strokeStyle=mc[1];g.lineWidth=4.4;g.beginPath();g.moveTo(hx-sa*5,hy+ca*5);g.lineTo(hx+sa*5,hy-ca*5);g.stroke();
+      g.strokeStyle=mc[0];g.lineWidth=2.6;g.beginPath();g.moveTo(hx-sa*5,hy+ca*5);g.lineTo(hx+sa*5,hy-ca*5);g.stroke();
+    }
+    g.restore();
+  }
+  const hm=G.hamm;
+  if(hm){
+    const t=hm.t,mc=matCols(hm.w||'Ferro'),dx=hm.ax,dy=hm.ay;let lift,fw;
+    if(t<0.7){const e=1-Math.pow(1-t/0.7,2);lift=e*13;fw=-e*9}
+    else if(t<0.85){const e=(t-0.7)/0.15;lift=13*(1-e);fw=-9+e*(9+TS*1.1)}
+    else{lift=0;fw=TS*1.1}
+    const hx=cx+dx*fw,hy=cy+dy*fw-lift;g.save();g.lineCap='round';
+    g.fillStyle='rgba(0,0,0,.25)';g.beginPath();g.ellipse(cx+dx*fw,cy+dy*fw+2,6,2.5,0,0,6.283);g.fill();
+    g.strokeStyle='#6b4a28';g.lineWidth=2.4;g.beginPath();g.moveTo(cx,cy-2);g.lineTo(hx,hy);g.stroke();
+    g.fillStyle='#1d2540';g.fillRect(Math.round(hx-6),Math.round(hy-5),12,10);
+    g.fillStyle=mc[1];g.fillRect(Math.round(hx-5),Math.round(hy-4),10,8);
+    g.fillStyle=mc[0];g.fillRect(Math.round(hx-5),Math.round(hy-4),10,3);
+    g.restore();
+  }
+  const dg=G.dag;
+  if(dg&&dg.tr.length>1){
+    g.save();g.lineCap='round';
+    for(let i=1;i<dg.tr.length;i++){g.globalAlpha=i/dg.tr.length*0.7;g.strokeStyle='#e8f6ff';g.lineWidth=1+i/dg.tr.length*3;g.beginPath();g.moveTo(dg.tr[i-1][0]-cam.x,dg.tr[i-1][1]-cam.y);g.lineTo(dg.tr[i][0]-cam.x,dg.tr[i][1]-cam.y);g.stroke()}
+    g.restore();
+  }
+}
+/* efeitos dentro do laço de G.vfx (chamado de drawVfx) */
+function drawVfx27(v,x,y,k){
+  if(v.k==='dirt'){
+    const rise=Math.min(1,k/0.1),sink=k>0.78?1-(k-0.78)/0.22:1,hh=Math.round(11*rise*Math.max(0,sink));
+    g.globalAlpha=1;if(hh<=0)return true;
+    const cx2=Math.round(x),base=Math.round(y+4),top=base-hh,wv=7+Math.round(hh*0.1);
+    g.fillStyle='rgba(0,0,0,.25)';g.fillRect(cx2-9,base-1,18,3);
+    const poly=(col,inset)=>{g.fillStyle=col;g.beginPath();g.moveTo(cx2-wv-1+inset,base);g.lineTo(cx2-wv*0.55+inset,top+2+inset);g.lineTo(cx2-wv*0.2,top+inset);g.lineTo(cx2+wv*0.25,top+1+inset);g.lineTo(cx2+wv*0.6-inset,top+3+inset);g.lineTo(cx2+wv+1-inset,base);g.closePath();g.fill()};
+    poly('#3e2610',0);poly('#7a542c',1);
+    g.fillStyle='#a87a44';g.fillRect(cx2-wv*0.5,top+3,Math.max(2,wv*0.7),1);
+    g.fillStyle='#b88a52';g.fillRect(cx2-1,top+1,3,1);
+    g.fillStyle='#5a3a1c';g.fillRect(cx2-wv+3,base-3,2,2);g.fillRect(cx2+wv-5,base-4,2,2);g.fillRect(cx2,base-6<top+3?top+3:base-6,2,2);
+    if(rise<1||k>0.78){g.fillStyle='#8a6034';g.fillRect(cx2-wv-2,base-1,2,2);g.fillRect(cx2+wv+1,base-2,2,2)}
+    return true;
+  }
+  if(v.k==='bslam'){
+    g.strokeStyle='#e8e2d0';g.lineWidth=3;g.beginPath();g.ellipse(x,y,5+k*TS*1.7,3+k*TS*0.95,0,0,6.283);g.stroke();
+    g.strokeStyle='#8a7a5a';g.lineWidth=1.5;g.beginPath();g.ellipse(x,y,3+k*TS*1.2,2+k*TS*0.65,0,0,6.283);g.stroke();
+    g.fillStyle='#b9a98a';for(let i=0;i<9;i++){const a=i*0.7+0.3,rr=5+k*TS*1.6;g.fillRect(Math.round(x+Math.cos(a)*rr),Math.round(y+Math.sin(a)*rr*0.58-k*9),3,3)}
+    return true;
+  }
+  return false;
+}
 
 </script>
 </body></html>
