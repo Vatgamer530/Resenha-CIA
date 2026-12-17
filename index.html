@@ -704,7 +704,7 @@ function boxHitsSolid(bx,by,avoid){
   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
     if(!inb(m,x,y)||(SOLID.has(m.t[y][x])&&!(WWALK&&m.t[y][x]===T.W))||m.chests[x+','+y])return true;
     if(lockedAt(m,x,y))return true;
-    if(avoid&&(m.t[y][x]===T.DR||m.t[y][x]===T.LV||m.warps.some(w=>w.x===x&&w.y===y)))return true;
+    if(avoid&&(m.t[y][x]===T.DR||m.t[y][x]===T.LV||m.t[y][x]===T.VT||m.warps.some(w=>w.x===x&&w.y===y)))return true;
   }
   return false;
 }
@@ -845,7 +845,7 @@ function updatePlayer(dt){
     }else if(G.slip){slipMove(dt)}else{
     const v=(G.dlg||pstBound())?{x:0,y:0}:IN.vec(),mag=Math.hypot(v.x,v.y);
     if(mag>0.001){
-      const ux=v.x/mag,uy=v.y/mag,spd=(IN.eff('b')&&!m_nr()?4.0:2.6)*(G.carry?0.8:1)*(G.spdB?1.1:1)*(G.ysp>0?(G.ysm||1):1)*(G.gear.amulet==='Café'?1.17:1)*(pstSlow()?0.5:1)*(G.ps&&G.ps.slow>0?0.55:1),f=Math.max(0.5,Math.min(1,mag)),step=spd*f*TS*dt;
+      const ux=v.x/mag,uy=v.y/mag,spd=(IN.eff('b')&&!m_nr()?4.0:2.6)*(G.carry?0.8:1)*(G.spdB?1.1:1)*(G.ysp>0?(G.ysm||1):1)*(G.gear.amulet==='Café'?1.17:1)*(pstSlow()?0.5:1)*(G.ps&&G.ps.slow>0?0.55:1)*(1+psv('vel')),f=Math.max(0.5,Math.min(1,mag)),step=spd*f*TS*dt;
       p.ax=ux;p.ay=uy;faceDir(p,ux,uy);
       const ivv=typeof iceVec==='function'?iceVec(ux,uy,step,dt):[ux*step,uy*step];WWALK=G.ww;const mvd=moveEnt(p,ivv[0],ivv[1]);WWALK=false;
       if(mvd){p.moving=true;p.sf+=dt*spd*f;p.st=((p.sf*1.4)|0)%2+1}
@@ -858,7 +858,7 @@ function updatePlayer(dt){
     const row=G.map.t[p.y];if(row&&row[p.x]===T.TG)sfx('move');
     if(typeof netSendNow==='function')netSendNow();
   }
-  const w=G.map.warps.find(w=>w.x===p.x&&w.y===p.y&&!(w.hide&&G.flags[w.hide]));
+  const w=G.map.warps.find(w=>w.x===p.x&&w.y===p.y&&!(w.hide&&G.flags[w.hide])&&!(w.need&&!G.flags[w.need]));
   if(!w)G.warpArm=true;
   else if(G.warpArm&&!G.fadeDir&&!G.pend){if(G.carry){if(!G.carryWarnT||performance.now()-G.carryWarnT>2500){G.carryWarnT=performance.now();toast('Arremesse seu amigo (B) antes de sair do mapa.')}}else{G.warpArm=false;startWarp(w)}}
 }
@@ -1050,11 +1050,11 @@ function crSprite(id,tint){
 function drawMob(e,px,py,cam){
   const x=Math.round(px-cam.x),y=Math.round(py-cam.y);
   if(x<-24||y<-24||x>264||y>184)return;
-  const s=e.id==='javali'?1.4:e.id==='caranguejo'?1.15:1,w=Math.round(12*s);
+  const s=(CR[e.id]&&CR[e.id].sc)||e.id==='javali'?(CR[e.id].sc||1.4):e.id==='caranguejo'?1.15:1,w=Math.round(12*s);
   let a=1;if(e.dead){a=Math.max(0,1-e.deadT/0.45);if(a<=0)return}
   const bob=e.moving?-Math.abs(Math.sin(G.t*14))*1.6:Math.sin(G.t*3+e.hc.x)*0.7;
   let ox=0,oy=0;
-  if(e.atkT>0){const aw=e.id==='golem'?1.1:0.6,back=e.atkT>0.15?(aw-e.atkT)/(aw-0.15)*3:0,fwd=e.atkT<=0.15?(0.15-e.atkT)/0.15*5:0;ox=e.ax*(fwd-back);oy=e.ay*(fwd-back)}
+  if(e.atkT>0){const aw=isGolemId(e.id)?1.1:0.6,back=e.atkT>0.15?(aw-e.atkT)/(aw-0.15)*3:0,fwd=e.atkT<=0.15?(0.15-e.atkT)/0.15*5:0;ox=e.ax*(fwd-back);oy=e.ay*(fwd-back)}
   g.save();g.globalAlpha=a;
   if(S.video.shadows){g.fillStyle='rgba(0,0,0,.25)';g.fillRect(x+8-w/2+1,y+13,w-2,3)}
   if(!(e.hurt>0&&Math.floor(G.t*30)%2===0)){
@@ -1306,7 +1306,7 @@ function renderWorld(){
   if(typeof drawGhostFx==='function')drawGhostFx(cam);
   if(G.swing>0)drawSwing(ppx,ppy,cam);
   if(G.spin)drawSpin(ppx,ppy,cam);
-  drawV27(ppx,ppy,cam);drawV28(ppx,ppy,cam);if(typeof drawKartFx==='function')drawKartFx(cam);
+  drawV27(ppx,ppy,cam);drawV28(ppx,ppy,cam);if(typeof drawV32==='function')drawV32(ppx,ppy,cam);if(typeof drawKartFx==='function')drawKartFx(cam);
   for(const r of G.remote.values())if(r.map===G.id){if(r.sw&&r.sw.sw>0)drawSwing(r.px,r.py,cam,r.sw);if(r.sp)drawSpin(r.px,r.py,cam,r.sp)}
   if(zz<1)g.restore();
   if(!m.indoor&&hi){
@@ -1335,7 +1335,7 @@ function renderWorld(){
   OVZ=1;
   if(m.isle)isleHud(cx,cy);
   if(m.id==='kart'&&typeof kartHud==='function')kartHud();
-  if(typeof v31Hud==='function')v31Hud();
+  if(typeof v31Hud==='function')v31Hud();if(typeof v32Hud==='function')v32Hud();
 }
 
 /* ===== Equipamentos, itens, criaturas ===== */
@@ -1518,18 +1518,18 @@ const statOf=g=>g==='fantasma'?'fantasma':g==='punhos'?'punho':g==='arma'?'arma'
 /* todos os golpes crescem na mesma proporção: nível do jogador, nível do golpe e pontos de status */
 /* nível do golpe dá no máximo +15% de dano (nível 20) */
 const gmult=g=>1+0.03*(G.pl.lv-1)+0.15*(sLvl(g)-1)/(SKMAX-1)+0.02*stP(statOf(g));
-const critChance=()=>0.1+0.005*stP('sorte');
+const critChance=()=>0.1+0.005*stP('sorte')+psv('crit');
 const critMult=()=>1.5+0.02*stP('crit');
 const lvTxt=()=>G.pl.lv+(G.pl.lv>=LVMAX?' (MAX)':'');
 const vidaMax=n=>20+n+Math.floor(n/2);
-const atkFor=g=>{let v=atkBase(g)*gmult(g);if(g==='punhos')v=Math.max(1,v-2);if(G.gear.amulet==='Pedra Filosofal'){const q=statOf(g);if(q==='magia'||q==='alq')v*=1.15}return Math.round(v*100)/100};
+const atkFor=g=>{let v=atkBase(g)*gmult(g)*(1+psv('dano'));if(g==='punhos')v=Math.max(1,v-2);if(G.gear.amulet==='Pedra Filosofal'){const q=statOf(g);if(q==='magia'||q==='alq')v*=1.15}return Math.round(v*100)/100};
 const fmtN=x=>{const r=Math.round(x*10)/10;return(Number.isInteger(r)?String(r):r.toFixed(1)).replace('.',',')};
-const stamMax=()=>G.field?100:50+5*stP('estam');/* no campo de futebol todos têm a mesma estamina */
+const stamMax=()=>G.field?100:Math.round((50+5*stP('estam'))*(1+psv('estam')));/* no campo de futebol todos têm a mesma estamina */
 function plStats(){
   const lv=G.pl.lv,gr=G.gear;
-  let def=0.1*stP('def');for(const k of ['armor','helmet','boots','gloves']){const x=GEAR[gr[k]];if(x)def+=(x.def||0)*gqm(gr[k])}
+  let def=0.1*stP('def');for(const k of ['armor','helmet','boots','gloves']){const x=GEAR[gr[k]];if(x)def+=(x.def||0)*gqm(gr[k])}def*=(1+psv('def'));
   const atkS=[0,1,2].map(i=>{const g=slotGolpe(i);return g?atkFor(g):0});
-  return{mhp:vidaMax(stP('vida')),atkS,atk:Math.max(...atkS),def,need:lv>=LVMAX?1:24+16*lv};
+  return{mhp:Math.round(vidaMax(stP('vida'))*(1+psv('vida'))),atkS,atk:Math.max(...atkS),def,need:lv>=LVMAX?1:24+16*lv};
 }
 const healFull=()=>{G.pl.hp=plStats().mhp};
 /* ===== Estamina, dash e mira travada ===== */
@@ -1606,7 +1606,7 @@ function tryDash(){
   const v=IN.vec(),m=Math.hypot(v.x,v.y);let ux,uy;
   if(m>0.2){ux=v.x/m;uy=v.y/m}else{const d=pFace();ux=d[0];uy=d[1]}
   const dT=G.field?DASH_T*0.5:DASH_T;/* dash menor só no campo */
-  G.dash={x:ux,y:uy,t:dT,left:DASH_SPD*dT*TS};G.dashCd=0.35;sfx('dash');return true;
+  const dk=1+psv('dash');G.dash={x:ux,y:uy,t:dT*dk,left:DASH_SPD*dT*dk*TS};G.dashCd=0.35;sfx('dash');return true;
 }
 const lockable=()=>{const g=curGolpe();return g==='punhos'||g==='arma'||(g==='fantasma'&&(G.flags.gk==='maca'||G.flags.gk==='star'||G.flags.gk==='pedra'||G.flags.gk==='bomb'))};
 function lockCands(){
@@ -1894,6 +1894,10 @@ function hitMob(e,atk,o,fx){
   if(typeof netGuestShared==='function'&&netGuestShared()){netHit(e,atk,o,fx);return}
   if(!o.pid)o.pid=myPid();
   damageMob(e,atk,o);
+  if(!e.dead&&!o.dot&&!o.tick&&typeof psv==='function'){
+    if(Math.random()<psv('qgolpe')){e.dots=e.dots||{};e.dots.burn={t:3,n:1,tick:1,dmg:Math.max(1,Math.round(atk*0.1)),pid:o.pid,w:o.w}}
+    if(Math.random()<psv('lgolpe'))e.slow=Math.max(e.slow||0,2.5);
+  }
   if(!e.dead&&fx)applyFx(e,fx,o);
 }
 function playerAttack(ab){
@@ -1972,6 +1976,7 @@ function ab2(gk){
   return true;
 }
 function damageMob(e,atk,o){
+  if(e&&e.immune>0)return;
   o=o||{};const dot=!!o.dot,tick=!!o.tick,crit=!o.nocrit&&!tick&&!dot&&Math.random()<critChance();
   let dmg=dot?atk:atk*(0.9+Math.random()*0.2)*(1-Math.min(0.6,e.def*0.08));if(crit)dmg*=critMult();
   dmg=Math.round(dmg*100)/100;
@@ -1989,17 +1994,17 @@ function damageMob(e,atk,o){
     mobPop((crit?'!':'')+fmtN(dmg),e.px+8,e.py+2,crit?'#ffe066':'#ffffff');
   }
   if(e.ai!=='chase'){e.ai='chase';e.calm=0;e.tgt=null}
-  if(e.hp<=0){killMob(e);return}
+  if(e.hp<=0){if(typeof bossRevive==='function'&&bossRevive(e))return;killMob(e);return}
 }
 /* quem derrotou ganha pansas/XP; todo mundo que bateu no inimigo ganha XP (do personagem e dos golpes) */
 function killMob(e){
-  e.dead=true;e.deadT=0;e.moving=false;e.atkT=0;e.dots=null;sfx('kill');
+  e.dead=true;e.deadT=0;e.moving=false;e.atkT=0;e.dots=null;sfx('kill');if(typeof mobDeathFx==='function')mobDeathFx(e);
   const hs=e.hitters||{},L=e.last||{},me=myPid();
   for(const pid in hs){
     const info={id:e.id,xp:e.xp,coins:e.coins,hk:Object.keys(hs[pid]),kl:L.pid===pid?1:0,oi:e.sp.once?e.sp.i:-1,w:L.pid===pid?L.w:null,gd:e.gold?1:0,x:Math.round(e.px),y:Math.round(e.py)};
     if(pid===me)rewardKill(info);else if(typeof netReward==='function')netReward(pid,info);
   }
-  if(!e.sp.once){const rt=respTime(e.id);G.resp.push({sp:e.sp,t:rt});G.deadSp=G.deadSp||{};G.deadSp[G.id+':'+e.sp.i]=Date.now()+rt*1000}
+  if(!e.sp.once&&!e.noResp){const rt=respTime(e.id);G.resp.push({sp:e.sp,t:rt});G.deadSp=G.deadSp||{};G.deadSp[G.id+':'+e.sp.i]=Date.now()+rt*1000}
 }
 /* monstros de um mapa; os marcados 'once' (ratões do celeiro) não voltam depois de derrotados enquanto a missão do Nico está ativa */
 function mapMobs(m){
@@ -2014,7 +2019,7 @@ function mapMobs(m){
   return out;
 }
 /* tempo para um monstro voltar: 50s (cristais: 2 min). Vale também ao sair e voltar do mapa. */
-const respTime=id=>id==='cristal'?120:50;
+const respTime=id=>CR[id]&&CR[id].resp?CR[id].resp:id==='cristal'?120:50;
 function rewardKill(i){
   const ex=i.x,ey=i.y;
   const g=Math.max(1,Math.round(i.xp*0.6));for(const k of i.hk)if(ABIL[k])sGain(k,g);
@@ -2024,7 +2029,7 @@ function rewardKill(i){
   G.coins+=c;cvKill(i.id);G.flags['k:'+i.id]=(G.flags['k:'+i.id]||0)+1;G.flags.kt=(G.flags.kt||0)+1;
   if(i.id==='rato'&&G.id==='celeiro'){G.flags['kb:rato']=(G.flags['kb:rato']||0)+1;if(i.oi>=0&&i.oi<30&&G.flags['q:rato']===1)G.flags.bk=(G.flags.bk|0)|(1<<i.oi)}
   fxPop('+'+i.xp+' XP',ex+8,ey-6,'#9fe8ff',1.1);
-  const gp=i.gd?0.05:0,lk=1+0.01*stP('sorte'),r=Math.random();
+  const gp=i.gd?0.05:0,lk=1+0.01*stP('sorte')+psv('drop'),r=Math.random();
   if(r<(0.01+gp)*lk){addItem('Poção',1);fxPop('+1 Poção',ex+8,ey-14,'#9dffa0',1.2)}
   const r2=Math.random();
   if(r2<(0.06+gp)*lk&&!G.gear.owned.includes('Graveto')){addGear('Graveto');toastQ('Você achou um Graveto! Equipe pelo Inventário (menu de pausa).')}
@@ -2032,6 +2037,7 @@ function rewardKill(i){
   if(i.id==='lobo'&&Math.random()<(0.10+gp)*lk){addItem('Presa de Lobo',1);fxPop('+1 Presa de Lobo',ex+8,ey-22,'#e8eef8',1.3);sfx('item')}
   if(i.id==='javali'&&Math.random()<(0.04+gp)*lk){addItem('Minério de Ferro',1);fxPop('+1 Minério de Ferro',ex+8,ey-22,'#c9d4e0',1.3)}
   if(i.id==='gosma'&&Math.random()<(0.07+gp)*lk){const q=1+Math.floor(Math.random()*3);addItem('Punhado de Borracha',q);fxPop('+'+q+' Borracha',ex+8,ey-22,'#c9d4e0',1.3)}
+  if(typeof bossLoot==='function')bossLoot(i,ex,ey);
   gainXp(i.xp);
   for(const id in QUESTS){
     const Q=QUESTS[id];
@@ -2080,7 +2086,8 @@ function updateMobs(dt){
       if(e.dead)continue;
     }
     if(e.push){const q=e.push;q.t-=dt;moveEnt(e,q.vx*dt,q.vy*dt,true);if(q.t<=0)e.push=null;continue}
-    if(e.atkT>0){const pv=e.atkT;e.atkT-=dt;if(pv>0.15&&e.atkT<=0.15)mobStrike(e);if(e.atkT<=0){e.atkT=0;e.cd=e.id==='golem'?4.2:0.9}continue}
+    if(CR[e.id]&&CR[e.id].boss&&typeof bossAI==='function'){bossAI(e,dt,tgs);continue}
+    if(e.atkT>0){const pv=e.atkT;e.atkT-=dt;if(pv>0.15&&e.atkT<=0.15)mobStrike(e);if(e.atkT<=0){e.atkT=0;e.cd=isGolemId(e.id)?4.2:0.9}continue}
     if(e.ai==='chase')chasing=true;
     if(e.stun>0)continue;
     const cx=e.px+8,cy=e.py+BY+BH/2;
@@ -2103,7 +2110,7 @@ function updateMobs(dt){
       const isF=isFoxId(e.id);
       if(!sees||(dist>=(isF?FOX.give:4.5*TS)&&(isF||dist>=7.5*TS||mobLos(cx,cy,tg.cx,tg.cy)))||hd>e.r+(isF?7:(mobLos(cx,cy,tg.cx,tg.cy)?3.5:6))*TS){e.ai='return';e.calm=3;e.stuck=0;e.fw=0;continue}
       const ux=dx/dist,uy=dy/dist;
-      if(dist<=17){e.ax=ux;e.ay=uy;if(e.cd<=0){e.atkT=e.id==='golem'?1.1:0.6;e.fw=0}if(!isF)continue}
+      if(dist<=17){e.ax=ux;e.ay=uy;if(e.cd<=0){e.atkT=isGolemId(e.id)?1.1:0.6;e.fw=0}if(!isF)continue}
       if(isF){foxAI(e,tg,dist,dt,spd);if(e.stuck>1.6){e.ai='return';e.calm=2;e.stuck=0}continue}
       if(mobGo(e,tg.cx,tg.cy,spd,dt))e.stuck=0;
       else{e.stuck+=dt;if(e.stuck>1.2){e.ai='return';e.calm=2;e.stuck=0}}
@@ -2117,7 +2124,7 @@ function updateMobs(dt){
   calmRegen(dt);
 }
 /* fora de combate, a vida volta devagar */
-function regenPct(){return 2+(G.gear.amulet==='Crucifixo'?GEAR['Crucifixo'].regen:0)}
+function regenPct(){return 2+(G.gear.amulet==='Crucifixo'?GEAR['Crucifixo'].regen:0)+psv('regen')}
 function calmRegen(dt){
   if(G.dead||G.state!=='play'||!G.p)return;
   G.calmT=(G.calmT||0)+dt;
@@ -2303,6 +2310,7 @@ function raulTalk(n){
     G.flags.cafe=1;addGear('Café');sfx('learn');toastQ('Você recebeu o amuleto Café!');hpHud();autoSave(true)});
 }
 function talkNpc(n){
+  if(n.act&&typeof v32Talk==='function'&&v32Talk(n))return;
   if(n.act&&typeof isleTalk==='function'&&isleTalk(n))return;
   if(n.act==='hdp'){hdpTalk(n);return}
   if(n.act==='teodoro'){teodoroTalk(n);return}
@@ -5041,7 +5049,7 @@ const SCR={
         mi('Opções',()=>UI.go('options'),'tb'),
         mi('Créditos',()=>UI.go('credits'),'tb'),
         mi('Sair',()=>UI.go('exit'),'tb')),
-      h('div',{class:'foot'},'Versão 0.31'));
+      h('div',{class:'foot'},'Versão 0.32'));
     return w;
   },
   slots({mode}){
@@ -5376,7 +5384,7 @@ function mkIcon(kind,name,cls){
   for(const [x,y,w,hh,col] of R){c.fillStyle=col;c.fillRect(x,y,w,hh)}
   return cv;
 }
-const itemKind=n=>GEAR[n]?GEAR[n].t:n==='Poção'?'potion':n==='Tônico'?'tonic':n==='Mapa'?'map':n==='Chave do Celeiro'?'key':n==='Chinelo Gigante'?'slipper':n==='Punhado de Borracha'?'rubber':n==='Tábua de Madeira'?'plank':/^Picareta/.test(n)?'pick':ORES.some(o=>o.it===n)?'ore':'gen';
+const itemKind=n=>GEAR[n]?GEAR[n].t:(n==='Poção'||n==='Poção Grande')?'potion':n==='Tônico'?'tonic':n==='Mapa'?'map':n==='Chave do Celeiro'?'key':n==='Chinelo Gigante'?'slipper':n==='Punhado de Borracha'?'rubber':n==='Tábua de Madeira'?'plank':/^Picareta/.test(n)?'pick':ORES.some(o=>o.it===n)?'ore':'gen';
 const bar=(v,m,cls,txt)=>h('span',{class:'bar '+cls},h('i',{style:'width:'+Math.max(0,Math.min(100,v/m*100))+'%'}),h('em',null,txt));
 
 /* ---- Inventário ---- */
@@ -6300,6 +6308,15 @@ function drawMeiri(gc,x,y,t){
 
 /* ---------- Notícias ---------- */
 const NEWS=[
+ {v:'0.32',d:'17/12/2026 às 17:40',t:'Trilha do Fogo: Caminho Escaldante, Vila do Vulcão, Vulcão e a Fênix',l:[
+  'Novo caminho: Vila Koriki (saída leste) ou Caverna Queimada (porta no topo) > Caminho Escaldante > Vila do Vulcão > Vulcão. Todos os trajetos funcionam nos dois sentidos.',
+  'Caminho Escaldante (nível 15 a 20): Escorpiões de Brasa (a picada queima), Salamandras (cospem faíscas), Elementais de Cinzas (explodem ao morrer) e Golens. O chão solta chamas que acendem e apagam: veja o brilho antes de pisar. Tem fogueira para descansar, baús escondidos e o Viajante Orso com uma missão.',
+  'Vila do Vulcão: casas com interior, pousada, loja (Poção Grande e armaduras vulcânicas), o Mestre Kaldor com a Reforja e o Ancião Pirro, com uma longa sequência de missões que abre a masmorra do Vulcão.',
+  'Vulcão (nível 30 a 42): encosta em três patamares com rios de lava e pontes de pedra, Cobras de Lava, Golens de Magma e fogueiras para descansar. A masmorra interna (porta ao leste, selada até o fim das missões do Ancião) tem rochedos de Magma e Pedaço de Golem, além de baús.',
+  'Chefe Fênix, no cume: chuvas de fogo avisadas no chão, rasantes em linha, leque de bolas de fogo e, ao cair pela primeira vez, ela renasce com 40% da vida, mais rápida e chamando Elementais. Nasce de novo 30 minutos depois. Na sala, o chefe é compartilhado: quem causou dano rola o próprio prêmio.',
+  'Prêmios de chefe: Essência de Chefe (97% de chance de 1, podendo vir mais) e 35% de chance do fantasma Fênix de Brasa (lendário, só vem de chefe).',
+  'Reforja (Mestre Kaldor): gasta 1 Essência de Chefe e pansas para dar uma passiva aleatória a armas, armaduras, capacetes, botas e luvas que você forjou. Se a peça já tiver passivas, você escolhe trocar uma antiga ou somar a nova (máximo 3). Passivas: dano, defesa, crítico, regeneração, vida, estamina, velocidade, dash, drops, resistência a fogo e frio, queimar ou deixar lento ao golpear. O Kaldor também compra peças forjadas por 25% a mais.',
+  'Novo item: Poção Grande (cura 90). Nova armadura de loja: Cota, Elmo, Botas e Luvas Vulcânicas.']},
  {v:'0.31',d:'17/12/2026 às 01:35',t:'Caverna Queimada, Caverna Congelada e novos inimigos',l:[
   'A Raposa agora tem 15% de chance de causar queimadura (3s de dano contínuo), tanto na mordida quanto na bola de fogo.',
   'Os inimigos da Caverna Antiga agora são nível 6 a 9.',
@@ -6764,7 +6781,7 @@ const rarLine=k=>h('p',{style:'text-align:center;font-weight:800;margin:2px 0;co
 function ghRoll(first){
   const rnd=()=>{const a=new Uint32Array(1);try{crypto.getRandomValues(a)}catch(e){a[0]=Math.floor(Math.random()*4294967295)}return a[0]/4294967296};
   const first0=first===undefined?(!(G.flags&&G.flags.gk)&&!(typeof gsv==='function'&&gsv().some(Boolean))):first;
-  const ks=Object.keys(GHK);
+  const ks=Object.keys(GHK).filter(k=>!GHK[k].boss);
   if(first0){const c=ks.filter(k=>GHK[k].rar==='c');return c[Math.floor(rnd()*c.length)]}
   const have=RAROR.filter(r=>ks.some(k=>GHK[k].rar===r));
   let tot=0;for(const r of have)tot+=RARS[r].w;
@@ -7428,7 +7445,7 @@ function v28Reset(keepCd){
 function v28Update(dt){
   const p=G.p;if(!p||G.state!=='play')return;
   if(typeof kartUpdate==='function')kartUpdate(dt);
-  if(typeof v31Update==='function')v31Update(dt);
+  if(typeof v31Update==='function')v31Update(dt);if(typeof v32Update==='function')v32Update(dt);
   if(G.v28map!==G.id){G.v28map=G.id;v28Reset(true)}
   const k=ghKind();
   if(G.v28k!==k){G.v28k=k;v28Reset(true)}
@@ -7613,6 +7630,7 @@ function drawNewGhost(c,k,x,y,t,i,o){
   o=o||{};
   if(k==='star')drawStar(c,x,y,o.fl,t);else if(k==='pedra')drawPedra(c,x,y,o.fl,t,o);else if(k==='diam')drawDiam(c,x,y,o.fl,t,o);
   else if(k==='bomb')drawBomb(c,x,y,o.fl,t);else if(k==='frango')drawFrango(c,x,y,o.fl,t);else if(k==='yice')drawYice(c,x,y,o.fl,t);
+  else if(k==='fenix'&&typeof drawFenixG==='function')drawFenixG(c,x,y,o.fl,t);
 }
 
 /* ---------- visuais remotos ---------- */
@@ -8465,6 +8483,7 @@ function foeFx(id){
 }
 function psHurt(d,col,snd){
   if(G.dead||G.fadeDir||!(d>0))return;
+  d=Math.max(1,Math.round(d*(1-Math.min(0.8,col==='#8ad0ff'?psv('rfrio'):psv('rfogo')))));
   G.pl.hp=Math.max(0,G.pl.hp-d);G.hf=Math.max(G.hf||0,snd?0.3:0.12);if(snd)sfx('hurt');
   fxPop('-'+d,G.p.px+8,G.p.py+2,col);hpHud();
   if(G.pl.hp<=0)faint();
@@ -8642,6 +8661,622 @@ MUSIC_OF.queimada='queimada';MUSIC_OF.congelada='congelada';
     else if(p.n==='Caverna Congelada')p.m=['congelada'];
   }
 })();
+
+/* ===== v0.32 (parte 1): trilha do Fogo — tiles, inimigos, passivas, chamas, Reforja, loja ===== */
+function isGolemId(id){return id==='golem'||id==='golemagma'}
+
+/* ---------- tiles ---------- */
+Object.assign(T,{AG:96,RC:97,DTR:98,VT:99,RU:100,BR:101,FG:102});
+SOLID.add(T.RC);SOLID.add(T.DTR);SOLID.add(T.FG);
+VN[T.AG]=4;VN[T.RC]=3;VN[T.DTR]=2;VN[T.VT]=2;FN[T.FG]=3;
+PT[T.AG]=(g,hi,fr,v)=>{R_(g,'#6b564a',0,0,16,16);if(!hi)return;const r=rngf(v*7+131);
+  for(let i=0;i<8;i++)R_(g,'#7e665a',Math.floor(r()*14),Math.floor(r()*14),2,1);
+  for(let i=0;i<7;i++)R_(g,'#4e3d36',Math.floor(r()*14),Math.floor(r()*14),2,1);
+  for(let i=0;i<3;i++)R_(g,'#3c2e2a',Math.floor(r()*15),Math.floor(r()*15),1,1);
+  if(r()<0.35)R_(g,'#ff7a2a',Math.floor(r()*15),Math.floor(r()*15),1,1)};
+PT[T.RC]=(g,hi,fr,v)=>{PT[T.AG](g,hi,0,v);g.fillStyle='rgba(0,0,0,.35)';g.fillRect(1,13,14,3);
+  R_(g,'#2a1e22',2,5,12,9);R_(g,'#3c2a2e',3,3,10,3);R_(g,'#3c2a2e',2,6,12,7);R_(g,'#52393d',4,4,5,2);R_(g,'#1c1216',2,12,12,2);
+  if(hi){const r=rngf(v*5+151);R_(g,'#ff5a1e',3+Math.floor(r()*7),7+Math.floor(r()*3),1,3);R_(g,'#ff9a3a',3+Math.floor(r()*7),8,1,1)}};
+PT[T.DTR]=(g,hi,fr,v)=>{PT[T.AG](g,hi,0,v);g.fillStyle='rgba(0,0,0,.3)';g.fillRect(3,13,10,3);
+  R_(g,'#3b2a22',7,5,2,9);R_(g,'#2a1c16',7,13,2,1);
+  R_(g,'#3b2a22',5,5,2,1);R_(g,'#3b2a22',4,4,1,1);R_(g,'#3b2a22',9,4,2,1);R_(g,'#3b2a22',11,3,1,1);R_(g,'#3b2a22',6,7,1,1);R_(g,'#3b2a22',10,7,2,1);R_(g,'#3b2a22',12,6,1,1);
+  if(v%2)R_(g,'#52392d',8,6,1,5)};
+PT[T.VT]=(g,hi,fr,v)=>{PT[T.AG](g,hi,0,v);R_(g,'#150a0a',4,5,8,7);R_(g,'#150a0a',3,6,10,5);R_(g,'#150a0a',5,4,6,9);
+  R_(g,'#ff6a1a',3,6,1,5);R_(g,'#ff6a1a',12,6,1,5);R_(g,'#ff6a1a',5,4,6,1);R_(g,'#ff6a1a',5,12,6,1);R_(g,'#ffb04a',7,8,2,2)};
+PT[T.RU]=(g,hi,fr,v)=>{R_(g,'#2b1c1e',0,0,16,16);R_(g,'#3a2628',0,0,16,1);R_(g,'#3a2628',0,0,1,16);
+  if(hi){R_(g,'#7a3414',7,2,2,12);R_(g,'#7a3414',2,7,12,2);R_(g,'#ff8a3a',7,7,2,2)}};
+PT[T.BR]=(g,hi,fr,v)=>{R_(g,'#8a7a6e',0,0,16,16);for(let y=0;y<16;y+=4)R_(g,'#6a5a50',0,y+3,16,1);R_(g,'#4a3a30',0,0,2,16);R_(g,'#4a3a30',14,0,2,16);R_(g,'#a89888',2,0,12,1)};
+PT[T.FG]=(g,hi,fr)=>{PT[T.AG](g,hi,0,1);g.fillStyle='rgba(0,0,0,.35)';g.fillRect(2,12,12,3);
+  R_(g,'#5a5560',2,10,12,3);R_(g,'#76707c',3,10,10,1);R_(g,'#3b2a22',4,9,8,2);
+  R_(g,'#ff3a10',5,6+(fr%2),6,4);R_(g,'#ff7a1a',6,4+(fr%3===1?1:0),4,6);R_(g,'#ffd060',7,6,2,3)};
+initTiles();
+
+/* ---------- inimigos ---------- */
+CR.escbrasa={n:'Escorpião de Brasa',hp:34,atk:9,def:3,xp:30,coins:[14,22],col:{o:'#3a1208',a:'#c8421a',b:'#ff7a2a',c:'#7a2410',n:'#ffd060',e:'#ffe27a'},
+  art:['.....n','....nb','...obb','o.oaaa','oboaee','ocaaaa','.ocabb','..oaab','.oacbb','.o.oa.','o...o.','......']};
+CR.salamandra={n:'Salamandra',hp:28,atk:8,def:2,xp:32,coins:[14,24],col:{o:'#3a1a10',a:'#e86a1a',b:'#ffb04a',c:'#a83a10',e:'#ffe27a',n:'#2a0e08'},
+  art:['......','..oooo','.oaaaa','oaeeaa','oaaaaa','obbbbb','.oabbb','.ocaab','oacaab','ocooac','.o..oo','......']};
+CR.elecinza={n:'Elemental de Cinzas',hp:55,atk:10,def:4,xp:45,coins:[20,32],col:{o:'#2a2626',a:'#6a6260',b:'#a8a09a',c:'#403a38',n:'#ff6a1a',e:'#ffd060'},
+  art:['..n..o','...ooo','..oabb','.oaeea','.oaaaa','oacnna','oabbbc','.oabbc','.oaccb','..oaab','...oab','....oo']};
+CR.cobralava={n:'Cobra de Lava',hp:48,atk:12,def:3,xp:60,coins:[30,50],col:{o:'#2a0c08',a:'#c8301a',b:'#ff7a2a',c:'#7a1a10',e:'#ffe27a',n:'#ff3a10'},
+  art:['....oo','...oaa','..oaee','..oaaa','..obbb','...oab','..oaac','.oaabb','oaabbc','oabbbc','.ooaac','...ooo']};
+CR.golemagma={n:'Golem de Magma',hp:130,atk:15,def:8,xp:110,coins:[60,90],col:{o:'#1c1214',a:'#4a3a3e',b:'#6a5258',c:'#2e2226',n:'#ff6a1a',e:'#ffd060'},
+  art:['..oooo','.oabbb','.oaeea','.oabbb','oocccc','oabnnc','onbnbc','oabnnc','ooacca','.oabbc','.onbbo','.oooo.']};
+CR.fenix={n:'Fênix',boss:1,sc:3.4,resp:1800,hp:360,atk:17,def:5,xp:900,coins:[500,700],col:{o:'#4a1008',a:'#ff5a1a',b:'#ffb040',c:'#c8300a',e:'#ffffff',n:'#ffe27a'},
+  art:['.....o','....on','...oab','o..oae','oo.obb','oaooab','oaabbb','obabbb','.obbbc','..obbc','...ocn','....on']};
+Object.assign(ANIMAL,{escbrasa:1,salamandra:1,cobralava:1});
+Object.assign(SPD,{escbrasa:2.9,salamandra:2.0,elecinza:1.2,cobralava:3.0,golemagma:1.0,fenix:2.6});
+Object.assign(FOEFX,{escbrasa:['burn',0.25,3],salamandra:['burn',0.20,3],cobralava:['burn',0.20,3],elecinza:['burn',0.15,3],golemagma:['inc',0.35,4],fenix:['burn',0.35,3]});
+function isFoxId(id){return id==='raposa'||id==='raposaneve'||id==='salamandra'}
+/* elemental: explode ao morrer */
+function mobDeathFx(e){
+  if(CR[e.id]&&CR[e.id].boss&&G.mobs)for(const m of G.mobs)if(m.adds&&!m.dead){m.dead=true;m.deadT=0.2}
+  if(e.id==='elecinza'&&!e.proxy){
+    const cx=e.px+8,cy=e.py+BY+BH/2;
+    for(let i=0;i<14;i++)G.vfx.push({k:'spark',x:cx,y:cy,vx:(Math.random()-.5)*60,vy:(Math.random()-.5)*60-10,t:0,life:0.5+Math.random()*0.3,c:Math.random()<.5?'#ff8a3a':'#a8a09a'});
+    sfx('fogo');
+    v32Boom(cx,cy,TS*2.1,e.atk*1.3,'elecinza',e);
+  }
+}
+/* dano em área contra os alvos do anfitrião (você, aliados e amigos da sala) */
+function v32Boom(cx,cy,r,atk,id,src){
+  for(const t of mobTargets()){
+    if(Math.hypot(t.cx-cx,t.cy-cy)>r)continue;
+    if(t.self)damagePlayer({atk,id});else if(t.ally)allyHurt(t.ally,atk*0.8*1.25);else if(typeof netDamage==='function')netDamage(t.pid,atk*foeMult(id));
+  }
+  G.tele=G.tele||[];G.tele.push({k:'boom',x:cx,y:cy,r,t:0,life:0.35});
+}
+
+/* ---------- passivas das peças ---------- */
+var PASV={
+  dano:{k:'dano',v:.08,t:'+8% de dano'},def:{k:'def',v:.10,t:'+10% de defesa'},crit:{k:'crit',v:.05,t:'+5% de chance de crítico'},
+  regen:{k:'regen',v:1,t:'+1% de regeneração de vida'},vida:{k:'vida',v:.08,t:'+8% de vida máxima'},estam:{k:'estam',v:.10,t:'+10% de estamina'},
+  vel:{k:'vel',v:.04,t:'+4% de velocidade ao andar'},dash:{k:'dash',v:.20,t:'+20% de alcance do dash'},drop:{k:'drop',v:.08,t:'+8% de chance de drops'},
+  rfogo:{k:'rfogo',v:.30,t:'−30% de dano de fogo (lava, chamas e queimadura)'},rfrio:{k:'rfrio',v:.30,t:'−30% de dano de frio'},
+  qgolpe:{k:'qgolpe',v:.10,t:'10% de chance de queimar o inimigo ao golpear'},lgolpe:{k:'lgolpe',v:.10,t:'10% de chance de deixar o inimigo lento ao golpear'}};
+const PSLOTS=['weapon','armor','helmet','boots','gloves'];
+function psList(n){return(G.flags&&G.flags['ps:'+n])||[]}
+function psv(k){
+  if(typeof PASV==='undefined'||!PASV||!G||!G.gear||!G.flags)return 0;
+  let s=0;for(const sl of PSLOTS){const n=G.gear[sl];if(!n)continue;const l=G.flags['ps:'+n];if(l)for(const id of l){const d=PASV[id];if(d&&d.k===k)s+=d.v}}
+  return s;
+}
+const isForged=n=>{const x=GEAR[n];if(!x||!['w','a','h','b','l'].includes(x.t))return false;return ORES.some(o=>n.endsWith(' de '+o.n))};
+Object.assign(ITEMDESC,{'Essência de Chefe':'Energia concentrada de um chefe derrotado. O Ferreiro da Vila do Vulcão usa para reforjar peças e dar passivas.','Poção Grande':'Cura bastante vida. Use pelo inventário.'});
+MAT.push(['Essência','#ffe27a','#ff5a1a']);
+Object.assign(SELL,{'Essência de Chefe':120,'Poção Grande':30});
+HEAL['Poção Grande']=90;
+Object.assign(GEAR,{'Cota Vulcânica':{t:'a',def:6},'Elmo Vulcânico':{t:'h',def:3.5},'Botas Vulcânicas':{t:'b',def:3.5},'Luvas Vulcânicas':{t:'l',def:3,fist:2.5}});
+Object.assign(SELL,{'Cota Vulcânica':350,'Elmo Vulcânico':200,'Botas Vulcânicas':200,'Luvas Vulcânicas':200});
+/* reforja: sorteia uma passiva que a peça ainda não tem */
+function psRoll(n){const have=psList(n),ids=Object.keys(PASV).filter(i=>!have.includes(i));return ids[Math.floor(Math.random()*ids.length)]}
+const psCost=n=>200+250*psList(n).length;
+SCR.reforja=(pp)=>{
+  const t=UI.tmp;if(!t.init){t.init=1;Object.assign(t,pp||{})}
+  const owned=[...new Set(G.gear.owned)].filter(isForged),ess=G.items['Essência de Chefe']||0;
+  const sel=t.sel&&owned.includes(t.sel)?t.sel:null;
+  const cells=owned.map((n,ix)=>h('button',{class:'cell'+(sel===n?' sel':''),...F(),'data-first':ix===0?1:null,'aria-label':n,onclick:()=>{auInit();sfx('move');t.sel=n;UI.refresh()}},
+    mkIcon(GEAR[n].t,n),psList(n).length?h('b',{class:'qty'},psList(n).length+'/3'):null));
+  const total=Math.max(12,Math.ceil(owned.length/4)*4);for(let i=owned.length;i<total;i++)cells.push(h('div',{class:'cell empty'}));
+  let info=h('p',{class:'hint'},'Escolha uma peça forjada. Cada reforja gasta 1 Essência de Chefe e pansas, e sorteia uma passiva.');
+  if(sel){
+    const ps=psList(sel),cost=psCost(sel);
+    info=h('div',null,h('p',{style:'font-weight:800'},sel),h('p',{class:'sub2'},gearDesc(sel)),
+      ps.length?h('div',null,ps.map(id=>h('p',{class:'sub2'},'• '+PASV[id].t))):h('p',{class:'sub2'},'Sem passivas ainda.'),
+      h('p',{class:'sub2'},'Custo: 1 Essência de Chefe (você tem '+ess+') + '+cost+' pansas.'),
+      h('button',{class:'seg',...F(),disabled:ess<1||G.coins<cost,onclick:()=>{auInit();
+        if(ess<1||G.coins<cost)return;
+        const id=psRoll(sel);if(!id){toast('Esta peça já tem todas as passivas possíveis.');return}
+        G.items['Essência de Chefe']--;if(G.items['Essência de Chefe']<=0)delete G.items['Essência de Chefe'];G.coins-=cost;sfx('learn');autoSave(true);hpHud();
+        const nm=sel,cur=psList(nm);
+        if(cur.length<3)choose('Nova passiva: '+PASV[id].t+'. O que fazer?',['Adicionar à peça','Descartar'],i=>{if(i===0){G.flags['ps:'+nm]=cur.concat([id]);sfx('item');toastQ('Passiva adicionada a '+nm+'!');autoSave(true)}UI.go('reforja',{sel:nm})});
+        else choose('Nova passiva: '+PASV[id].t+'. Qual das antigas trocar?',[PASV[cur[0]].t,PASV[cur[1]].t,PASV[cur[2]].t,'Descartar a nova'],i=>{if(i<3){const c2=cur.slice();c2[i]=id;G.flags['ps:'+nm]=c2;sfx('item');toastQ('Passiva trocada em '+nm+'!');autoSave(true)}UI.go('reforja',{sel:nm})});
+      }},ess<1?'Sem Essência de Chefe':G.coins<cost?'Pansas insuficientes':'Reforjar'));
+  }
+  return wrap(panel('Reforja do Ferreiro',h('p',null,'Pansas: '+G.coins+' · Essências: '+ess),h('div',{class:'grid4'},cells),info,backBtn('Voltar')));
+};
+SCR.reforja.sp=1;
+/* venda de peças forjadas com preço melhor */
+SCR.vsell=(pp)=>{
+  const t=UI.tmp;if(!t.init){t.init=1;Object.assign(t,pp||{})}const gr=G.gear;
+  const owned=[...new Set(gr.owned)].filter(n=>isForged(n));
+  const rows=owned.map(n=>{const sc=sellCopy(n);const eq=gr[SLOTK[GEAR[n].t]]===n&&sc&&sc.cnt<2;const price=sc?Math.round(sc.price*1.25):0;
+    return h('div',{class:'row'},h('span',{class:'shopi'},mkIcon(GEAR[n].t,n,'big'),h('span',null,n,h('span',{class:'sub2'},gearDesc(n)+' · '+(sc?sc.cnt+'x':'')))),
+      h('button',{class:'seg',style:'min-width:96px',...F(),disabled:!sc||eq,onclick:()=>{auInit();
+        choose('Vender '+n+' por '+price+' pansas?',['Sim, vender','Não'],i=>{
+          if(i===0){const c=sellCopy(n);if(c){const ix=G.gear.owned.indexOf(n);G.gear.owned.splice(ix,1);
+            if(c.i>=0){G.flags.fg[n].splice(c.i,1);if(!G.flags.fg[n].length)delete G.flags.fg[n]}fgBest(n);
+            if(!G.gear.owned.includes(n)){delete G.flags['ps:'+n];for(const k in SLOTK){}}
+            G.coins+=Math.round(c.price*1.25);sfx('item');autoSave(true);hpHud()}}
+          UI.go('vsell')},false)}},eq?'Equipado':'Vender '+price));});
+  return wrap(panel('Vender peças forjadas',h('p',null,'Aqui pagam 25% a mais. Suas pansas: '+G.coins),owned.length?h('div',null,rows):h('p',{class:'hint'},'Você não tem peças forjadas.'),backBtn('Voltar')));
+};
+/* loja da Vila do Vulcão */
+const VSHOP=[['Poção Grande','i',70],['Cota Vulcânica','g',700],['Elmo Vulcânico','g',400],['Botas Vulcânicas','g',400],['Luvas Vulcânicas','g',400]];
+SCR.shopv=()=>{
+  const body=h('div',null,VSHOP.map(([name,kind,price])=>{
+    const has=kind==='g'&&G.gear.owned.includes(name);
+    return h('div',{class:'row'},
+      h('span',{class:'shopi'},mkIcon(itemKind(name),name,'big'),h('span',null,name,h('span',{class:'sub2'},kind==='g'?gearDesc(name)+' · '+price+' pansas':(ITEMDESC[name]||'')+' · '+price+' pansas'))),
+      h('button',{class:'seg',style:'min-width:86px',...F(),disabled:has,onclick:()=>{auInit();
+        if(G.coins<price){sfx('back');toast('Pansas insuficientes.');return}
+        choose('Tem certeza que quer comprar '+name+' por '+price+' pansas?',['Sim, comprar','Não'],i=>{
+          if(i===0){if(G.coins<price)toast('Pansas insuficientes.');else{G.coins-=price;if(kind==='g')addGear(name);else addItem(name,1);sfx('item');autoSave(true)}}
+          UI.go('shopv')})}},has?'Comprado':'Comprar'))}));
+  return wrap(panel('Loja da Vila do Vulcão',h('p',null,'Suas pansas: '+G.coins),h('button',{class:'seg',...F(),onclick:()=>{auInit();sfx('ok');UI.go('sellinv')}},'Vender itens'),body,backBtn('Sair da loja')));
+};
+
+/* ---------- chamas no chão (respiros): acendem e apagam ---------- */
+const VPER=4,VSAFE=2.2,VWARN=3.0;
+function ventPhase(x,y,t){return((t+((x%3)*0.9+(y%2)*0.4+(x+y)%5*0.3))%VPER+VPER)%VPER}
+function ventState(x,y,t){const p=ventPhase(x,y,t);return p<VSAFE?0:p<VWARN?1:2}
+function ventUnder(){
+  const p=G.p,m=G.map;if(!p||!m)return false;
+  const bx=p.px+BX+3,by=p.py+BY+3,bw=BW-6,bh=BH-6,x0=Math.floor(bx/TS),x1=Math.floor((bx+bw)/TS),y0=Math.floor(by/TS),y1=Math.floor((by+bh)/TS);
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)if(inb(m,x,y)&&m.t[y][x]===T.VT&&ventState(x,y,G.t)===2)return true;
+  return false;
+}
+function drawV32(ppx,ppy,cam){
+  const m=G.map;if(!m)return;
+  const x0=Math.max(0,Math.floor(cam.x/TS)-1),x1=Math.min(m.w-1,Math.floor((cam.x+240)/TS)+1),y0=Math.max(0,Math.floor(cam.y/TS)-1),y1=Math.min(m.h-1,Math.floor((cam.y+160)/TS)+1);
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)if(m.t[y][x]===T.VT){
+    const st=ventState(x,y,G.t),sx=Math.round(x*TS-cam.x),sy=Math.round(y*TS-cam.y),f=Math.floor(G.t*14);
+    if(st===1){g.fillStyle=f%2?'#ffb04a':'#ff6a1a';g.fillRect(sx+6,sy+5,2,2);g.fillRect(sx+9,sy+7,1,1);g.fillRect(sx+4,sy+8,1,1)}
+    else if(st===2){
+      const h2=10+(f%3)*2;g.fillStyle='rgba(255,90,20,.35)';g.fillRect(sx+1,sy-h2+4,14,h2+8);
+      g.fillStyle='#ff3a10';g.fillRect(sx+3,sy-h2+6,10,h2+4);g.fillStyle='#ff7a1a';g.fillRect(sx+5,sy-h2+3,6,h2+6);g.fillStyle='#ffd060';g.fillRect(sx+7,sy-h2+7,2,h2+2);
+    }
+  }
+  for(const q of(G.tele||[])){
+    const sx=q.x-cam.x,sy=q.y-cam.y;
+    if(q.k==='boom'){const a=1-q.t/q.life;g.fillStyle='rgba(255,120,30,'+(0.5*a)+')';g.beginPath();g.arc(sx,sy,q.r*(0.5+0.5*(1-a)),0,6.283);g.fill();g.fillStyle='rgba(255,230,140,'+(0.6*a)+')';g.beginPath();g.arc(sx,sy,q.r*0.4*(1-a)+3,0,6.283);g.fill()}
+    else if(q.k==='warn'){const a=q.t/q.life;g.fillStyle='rgba(255,60,20,'+(0.15+0.25*a)+')';g.beginPath();g.arc(sx,sy,q.r,0,6.283);g.fill();g.strokeStyle='rgba(255,200,80,'+(0.5+0.4*a)+')';g.lineWidth=1;g.beginPath();g.arc(sx,sy,q.r*a,0,6.283);g.stroke();g.beginPath();g.arc(sx,sy,q.r,0,6.283);g.stroke()}
+    else if(q.k==='line'){const a=q.t/q.life;g.save();g.translate(sx,sy);g.rotate(Math.atan2(q.dy,q.dx));g.fillStyle='rgba(255,60,20,'+(0.12+0.3*a)+')';g.fillRect(0,-q.w,q.len,q.w*2);g.restore()}
+  }
+}
+/* ---------- atualização: chamas, avisos de chefe, porta selada ---------- */
+function v32Update(dt){
+  const p=G.p;if(!p||!G.map)return;
+  if(G.tele){for(const q of G.tele){q.t+=dt;if(q.k!=='boom'&&q.t>=q.life&&!q.done){q.done=1;if(q.fn)q.fn(q)}}G.tele=G.tele.filter(q=>q.t<(q.k==='boom'?q.life:q.life+0.05)&&!(q.done&&q.k!=='boom'))}
+  if(typeof fnxUpdate==='function')fnxUpdate(dt);
+  if(G.dlg||G.menu||G.fadeDir||G.frozen||G.dead)return;
+  const ps=psEnsure();
+  if(ps.vt==null)ps.vt=0;ps.vt=Math.max(0,ps.vt-dt);
+  if(!(G.ghost>0)&&ps.vt<=0&&ventUnder()){
+    ps.vt=0.6;const d=Math.max(3,Math.round(plStats().mhp*0.18));
+    psHurt(d,'#ff5a1e',true,1);psBurn(3);
+  }
+  const w=G.map.warps&&G.map.warps.find(w=>w.need&&w.x===p.x&&w.y===p.y&&!G.flags[w.need]);
+  if(w){if(!(ps.sealT>0)){ps.sealT=3;toastQ(w.msg||'A porta está selada.')}}else ps.sealT=Math.max(0,(ps.sealT||0)-dt);
+}
+function v32Hud(){
+  const m=G.map;if(!m)return;
+  if(G.id==='escaldante'||G.id==='vulcao'||G.id==='vulcaodg'||G.id==='cratera'){g.fillStyle='rgba(255,90,20,.05)';g.fillRect(0,0,240,160)}
+  const b=G.mobs&&G.mobs.find(e=>CR[e.id]&&CR[e.id].boss&&!e.dead&&(e.ai==='chase'||e.bact));
+  if(b){const F=ovFont();g.fillStyle='rgba(0,0,0,.6)';g.fillRect(40,6,160,12);g.fillStyle='#3a1208';g.fillRect(42,12,156,4);
+    g.fillStyle=b.rev?'#ffd060':'#ff5a1a';g.fillRect(42,12,Math.max(1,Math.round(156*b.hp/b.mhp)),4);ovText(CR[b.id].n+' (nv '+b.lv+')',120,9,'#ffe0b0',F)}
+}
+
+/* ===== v0.32 (parte 2): mapas da trilha do Fogo ===== */
+function reachFrom(m,sx,sy){
+  const seen=new Uint8Array(m.w*m.h),q=[[sx,sy]],list=[];seen[sy*m.w+sx]=1;
+  while(q.length){const [x,y]=q.pop();list.push([x,y]);
+    for(const [ax,ay] of DIRS){const nx=x+ax,ny=y+ay;if(!inb(m,nx,ny)||seen[ny*m.w+nx])continue;
+      const t=m.t[ny][nx];if(SOLID.has(t)||t===T.LV)continue;seen[ny*m.w+nx]=1;q.push([nx,ny])}}
+  return {list,has:(x,y)=>inb(m,x,y)&&!!seen[y*m.w+x]};
+}
+(function(){
+  const lava=(m,cx,cy,rad,rg,okFn)=>{
+    for(let y=Math.floor(cy-rad);y<=cy+rad;y++)for(let x=Math.floor(cx-rad);x<=cx+rad;x++)
+      if(inb(m,x,y)&&m.t[y][x]===T.AG&&Math.hypot(x-cx,y-cy)<rad*(0.75+0.3*rg())&&(!okFn||okFn(x,y)))m.t[y][x]=T.LV};
+  const clearAround=(m,cx,cy,r)=>{for(let y=cy-r;y<=cy+r;y++)for(let x=cx-r;x<=cx+r;x++)if(inb(m,x,y)&&x>0&&y>0&&x<m.w-1&&y<m.h-1)m.t[y][x]=T.AG};
+  const npcA=(m,n)=>{clearAround(m,n.x,n.y,0);for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const x=n.x+i,y=n.y+j;if(inb(m,x,y)&&[T.RC,T.DTR,T.LV,T.VT].includes(m.t[y][x])&&x>0&&y>0&&x<m.w-1&&y<m.h-1)m.t[y][x]=T.AG}m.npcs.push(n)};
+  const sign=(m,x,y,lines)=>{put(m,x,y,T.SG);m.talk[x+','+y]=lines};
+  const fire=(m,x,y,lines)=>{clearAround(m,x,y,2);put(m,x,y,T.FG);m.talk[x+','+y]={heal:true,lines:lines||['Você se aquece junto à fogueira.','PV restaurados!']}};
+  /* sorteia posições alcançáveis, espaçadas */
+  const pickSpots=(m,rg,list,n,x0,x1,y0,y1,avoid,minD)=>{
+    const pool=list.filter(([x,y])=>x>=x0&&x<=x1&&y>=y0&&y<=y1&&m.t[y][x]===T.AG&&!avoid.some(a=>Math.hypot(a[0]-x,a[1]-y)<a[2]));
+    const out=[];for(let t=0;t<600&&out.length<n&&pool.length;t++){const c=pool[Math.floor(rg()*pool.length)];
+      if(out.some(o=>Math.hypot(o[0]-c[0],o[1]-c[1])<minD))continue;if(m.chests[c[0]+','+c[1]])continue;out.push(c);avoid.push([c[0],c[1],minD])}
+    return out};
+
+  /* ---------- Caminho Escaldante ---------- */
+  function genEsc(seed){
+    const W=64,H=32,m=mkMap('escaldante','Caminho Escaldante',W,H,T.AG,'escaldante'),rg=rngf(seed);
+    m.combat=true;border(m,T.RC);
+    put(m,0,14,T.AG);put(m,0,15,T.AG);put(m,63,16,T.AG);put(m,63,17,T.AG);put(m,20,31,T.AG);put(m,21,31,T.AG);
+    const E=[[2,14.5],[61,16.5],[20.5,29]],CF=[32,15];
+    const farE=(x,y,d)=>E.every(e=>Math.hypot(e[0]-x,e[1]-y)>d)&&Math.hypot(CF[0]-x,CF[1]-y)>d-1;
+    scatter(m,seed+1,T.AG,T.RC,0.05,(x,y)=>farE(x,y,6));
+    scatter(m,seed+2,T.AG,T.DTR,0.035,(x,y)=>farE(x,y,6));
+    for(let n=0;n<11;n++){const cx=7+Math.floor(rg()*49),cy=4+Math.floor(rg()*24);if(!farE(cx,cy,9))continue;lava(m,cx,cy,1.6+rg()*1.8,rg,(x,y)=>farE(x,y,6))}
+    /* fileiras de chamas que acendem e apagam, cruzando o caminho */
+    for(let y=2;y<=29;y++){put(m,24,y,T.VT);put(m,43,y,T.VT);put(m,44,y,T.VT)}
+    for(let n=0;n<16;n++){const x=6+Math.floor(rg()*52),y=3+Math.floor(rg()*26);if(m.t[y][x]===T.AG&&farE(x,y,6)&&Math.abs(x-24)>2&&Math.abs(x-43)>3)put(m,x,y,T.VT)}
+    for(let y=2;y<=29;y++)for(const x of [24,43,44]){if(farE(x,y,4)===false)put(m,x,y,T.AG)}
+    fire(m,CF[0],CF[1],['A fogueira dos viajantes crepita, sem queimar.','PV restaurados!']);
+    npcA(m,{id:'orso',name:'Viajante Orso',x:34,y:15,dir:2,look:[2,0,1,6,3,2,1],wander:0,quest:'esc1',lines:['As cinzas daqui nunca esfriam.','Fique perto da fogueira se precisar descansar.']});
+    sign(m,4,16,['Caminho Escaldante.','O chão solta chamas de tempos em tempos. Veja o brilho antes de pisar!']);
+    sign(m,60,15,['Vila do Vulcão, logo à frente.','Ao sul, a trilha leva à Caverna Queimada.']);
+    sign(m,22,28,['Ao sul: Caverna Queimada.','Ao oeste: Vila Koriki.']);
+    /* baús escondidos em cabaninhas de pedra */
+    const chs=[[14,6,{coins:180}],[52,5,{item:'Poção Grande',n:2}],[12,25,{item:'Poção Grande',n:1}],[54,26,{coins:260}]];
+    chs.forEach(([cx,cy,c],i)=>{
+      clearAround(m,cx,cy,1);
+      for(let y=cy-1;y<=cy+1;y++)for(let x=cx-1;x<=cx+1;x++)if(x!==cx||y!==cy)put(m,x,y,T.RC);
+      const side=[[0,1],[0,-1],[-1,0],[1,0]][i%4];put(m,cx+side[0],cy+side[1],T.AG);
+      put(m,cx,cy,T.CH);m.chests[cx+','+cy]=c});
+    m.spawn={x:2,y:14};
+    m._rg=rg;return m;
+  }
+  let esc=null;
+  for(let seed=71;seed<400;seed++){
+    const m=genEsc(seed),R=reachFrom(m,2,14);
+    const need=[[61,16],[20,29],[3,15],[34,15],[33,15]];
+    const hut=[[14,7],[14,5],[13,6],[15,6],[52,6],[52,4],[51,5],[53,5],[12,26],[12,24],[11,25],[13,25],[54,27],[54,25],[53,26],[55,26]];
+    if(need.every(([x,y])=>R.has(x,y))&&[0,1,2,3].every(i=>hut.slice(i*4,i*4+4).some(([x,y])=>R.has(x,y)))&&R.list.length>900){esc=m;break}
+  }
+  if(!esc)throw new Error('escaldante: sem semente válida');
+  {
+    const m=esc,rg=m._rg,R=reachFrom(m,2,14),avoid=[[2,14,10],[61,16,10],[20,29,9],[32,15,9]];
+    const plan=[['escbrasa',[15,17],6,4],['salamandra',[16,19],4,5],['elecinza',[17,20],3,5],['golem',[18,20],2,4]];
+    const zones=[[8,22],[26,42],[45,58]];
+    let zi=0;
+    for(const [id,lv,n,rr] of plan){
+      const pts=[];for(let k=0;k<n;k++){const z=zones[zi++%3],s=pickSpots(m,rg,R.list,1,z[0],z[1],3,28,avoid,6)[0];if(s)pts.push(s)}
+      addMobs(m,id,lv,pts,rr)}
+    delete m._rg;
+  }
+  esc.warps.push({x:0,y:14,to:'koriki',tx:34,ty:19,dir:2},{x:0,y:15,to:'koriki',tx:34,ty:20,dir:2},
+    {x:63,y:16,to:'vulcaovila',tx:2,ty:14,dir:3},{x:63,y:17,to:'vulcaovila',tx:2,ty:15,dir:3},
+    {x:20,y:31,to:'queimada',tx:21,ty:2,dir:0},{x:21,y:31,to:'queimada',tx:22,ty:2,dir:0});
+
+  /* ---------- Koriki (saída leste) e Caverna Queimada (porta norte) ---------- */
+  {
+    const kr=MAPS.koriki;
+    fill(kr,20,19,16,2,T.P);
+    kr.warps.push({x:35,y:19,to:'escaldante',tx:2,ty:14,dir:3},{x:35,y:20,to:'escaldante',tx:2,ty:15,dir:3});
+    put(kr,33,18,T.SG);kr.talk['33,18']=['Leste: Caminho Escaldante.','Cuidado: o chão de lá solta chamas!'];
+    const q=MAPS.queimada;
+    for(const x of [21,22]){put(q,x,1,T.BF);put(q,x,0,T.MN);q.warps.push({x,y:0,to:'escaldante',tx:x-1,ty:29,dir:1})}
+  }
+
+  /* ---------- Vila do Vulcão ---------- */
+  {
+    const W=40,H=30,v=mkMap('vulcaovila','Vila do Vulcão',W,H,T.AG,'vulcaovila'),rg=rngf(321);
+    border(v,T.RC);put(v,0,14,T.AG);put(v,0,15,T.AG);put(v,19,0,T.AG);put(v,20,0,T.AG);
+    fill(v,1,14,38,2,T.P);fill(v,19,1,2,28,T.P);fill(v,14,10,12,10,T.P);
+    scatter(v,331,T.AG,T.RC,0.05,(x,y)=>!nearT(v,x,y,PATHSET)&&y>2);
+    scatter(v,332,T.AG,T.DTR,0.04,(x,y)=>!nearT(v,x,y,PATHSET)&&y>2);
+    const HS=[[3,4,'v_cinza','Casa da Cinza',1,T.RF4,{npc:NL('cinza','Dona Cinza',[0,2,5,2,3,0,0],['Meu avô dizia que o Vulcão respira de sete em sete séculos.','Eu só sei que a panela de feijão nunca esfria aqui.']),chest:{item:'Poção Grande',n:1}}],
+      [24,4,'v_brasa','Taverna Brasa Viva',3,T.RF3,{talk:{'1,2':{heal:true,lines:['Uma cama quente, cheia de cobertas de lã de cabra.','PV restaurados!']},'1,3':{heal:true,lines:['Uma cama quente, cheia de cobertas de lã de cabra.','PV restaurados!']},'8,2':{heal:true,lines:['Uma cama quente, cheia de cobertas de lã de cabra.','PV restaurados!']},'8,3':{heal:true,lines:['Uma cama quente, cheia de cobertas de lã de cabra.','PV restaurados!']}},npc:NL('taver','Taverneiro Dom',[3,1,2,4,2,2,3],['Aqui o povo descansa de graça. Pague com boas histórias!','Dizem que a Fênix chora cinzas quando perde uma pena.'])}],
+      [32,4,'v_erudito','Casa do Erudito',2,T.RF4,{books:[['"A Fênix do Cume": ela renasce uma vez da própria chama, e luta com mais fúria depois.'],['"Cinzas e Sinais": os respiros do chão acendem em ciclos de quatro tempos.'],['"Receitas de Forja": só a Essência de um grande guardião desperta passivas escondidas nas peças forjadas.']],chest:{coins:150}}],
+      [3,20,'v_lareira','Casa do Velho Tadeu',4,T.RF3,{npc:NL('tadeu','Velho Tadeu',[0,0,3,3,4,0,0],['Fui mineiro por quarenta anos. Perdi as orelhas e a paciência.','A masmorra do Vulcão só abre para quem a vila confia. O Ancião decide.'])}],
+      [32,20,'v_pedro','Casa do Pedreiro Lúcio',0,T.RF2,{npc:NL('lucio','Pedreiro Lúcio',[3,0,1,1,2,2,2],['Construo as casas com rocha vulcânica. Não derrete, mas esquenta!','Dos Elementais de Cinzas, só sobra pó. Quando explodem, afaste-se.']),chest:{coins:120}}]];
+    for(const [x,y,id,name,vv,roof,o] of HS){house(v,x,y,roof,2);const dx=x+2,dy=y+2;
+      openAt(v,dx,dy+1,T.P);fill(v,dx,dy+1,1,Math.max(1,(y<14?14-dy-1:dy-15)),T.P);
+      v.warps.push({x:dx,y:dy,to:id,tx:5,ty:6,dir:1});
+      const im=mkInt(id,name,vv,['vulcaovila',dx,dy+1],o);im.nc=true;im.nr=true;}
+    /* caminhos das casas de baixo, que sobem até a estrada */
+    for(const x of [5,34])fill(v,x,16,1,5,T.P);
+    for(const x of [5,26,34])fill(v,x,7,1,7,T.P);
+    /* decoração: forja, balcão e fogueira */
+    fire(v,22,12,['A fogueira da praça nunca se apaga desde a fundação da vila.','PV restaurados!']);
+    for(const [x,y] of [[12,22],[13,24],[11,24]])put(v,x,y,T.CO);
+    put(v,12,22,T.FG);v.talk['12,22']=['A forja ruge, vermelha como o próprio Vulcão.'];
+    for(const x of [22,23,25,26])put(v,x,22,T.CO);
+    sign(v,17,17,['Vila do Vulcão.','Forja avançada, loja e pousada. Ao norte, a subida do Vulcão.']);
+    sign(v,17,3,['Subida do Vulcão.','Muitos foram. Poucos voltaram. Leve poções!']);
+    npcA(v,{id:'pirro',name:'Ancião Pirro',x:17,y:13,dir:3,look:[0,0,3,4,3,0,0],wander:0,act:'vchain',lines:['...']});
+    npcA(v,{id:'kaldor',name:'Mestre Kaldor',x:14,y:23,dir:3,look:[3,0,2,3,4,2,1],wander:0,act:'smith2',lines:['...']});
+    clearAround(v,24,22,0);npcA(v,{id:'vesna',name:'Vesna, a Lojista',x:24,y:22,dir:0,look:[1,1,0,5,1,1,3],wander:0,act:'shop2',lines:['...']});
+    npcA(v,{id:'torin',name:'Guarda Torin',x:18,y:3,dir:0,look:[2,1,2,5,0,1,2],wander:0,lines:['A masmorra no flanco do Vulcão está lacrada.','Só o Ancião Pirro pode permitir a entrada, depois que você provar seu valor.','No cume vive a Fênix. Ela renasce uma vez das próprias chamas.']});
+    npcA(v,{id:'lena',name:'Pequena Lena',x:9,y:17,dir:0,look:[1,2,5,0,2,0,3],wander:2,lines:['Eu vi a Fênix uma vez, de longe! Parecia o pôr do sol voando.','Mamãe diz que ela só fica brava com quem sobe sem preparo.']});
+    npcA(v,{id:'rubi',name:'Rubi, a Caçadora',x:28,y:17,dir:2,look:[3,3,1,6,5,1,1],wander:1,lines:['Cobras de Lava se escondem perto dos rios de fogo.','Golens de Magma aguentam muito mais que os comuns. Ataque de longe!']});
+    v.chests['2,26']={coins:220};v.chests['37,10']={item:'Poção Grande',n:2};v.chests['37,26']={coins:300};
+    for(const k of ['2,26','37,10','37,26']){const [x,y]=k.split(',').map(Number);clearAround(v,x,y,0);put(v,x,y,T.CH)}
+    v.spawn={x:2,y:14};
+    v.warps.push({x:0,y:14,to:'escaldante',tx:62,ty:16,dir:2},{x:0,y:15,to:'escaldante',tx:62,ty:17,dir:2},
+      {x:19,y:0,to:'vulcao',tx:27,ty:58,dir:1},{x:20,y:0,to:'vulcao',tx:28,ty:58,dir:1});
+  }
+
+  /* ---------- Vulcão (encosta) ---------- */
+  function genVulcao(seed){
+    const W=56,H=60,u=mkMap('vulcao','Vulcão',W,H,T.AG,'vulcao'),rg=rngf(seed);
+    u.combat=true;border(u,T.RC);
+    put(u,27,59,T.AG);put(u,28,59,T.AG);put(u,27,0,T.AG);put(u,28,0,T.AG);
+    const E=[[27.5,58],[27.5,2],[54,24.5]],CFs=[[27,38],[27,10]];
+    const farE=(x,y,d)=>E.every(e=>Math.hypot(e[0]-x,e[1]-y)>d)&&CFs.every(c=>Math.hypot(c[0]-x,c[1]-y)>d);
+    scatter(u,seed+1,T.AG,T.RC,0.06,(x,y)=>farE(x,y,5)&&Math.abs(y-45.5)>2&&Math.abs(y-31.5)>2&&Math.abs(y-17.5)>2);
+    scatter(u,seed+2,T.AG,T.DTR,0.025,(x,y)=>farE(x,y,5));
+    const bands=[[45,[[6,8],[44,46]]],[31,[[25,27],[12,14],[41,43]]],[17,[[40,42],[8,10]]]];
+    for(const [yb,br] of bands){
+      for(let x=1;x<W-1;x++){put(u,x,yb,T.LV);put(u,x,yb+1,T.LV)}
+      for(const [a,b] of br)for(let x=a;x<=b;x++){put(u,x,yb,T.BR);put(u,x,yb+1,T.BR);for(const yy of [yb-1,yb+2])if(u.t[yy][x]===T.RC||u.t[yy][x]===T.DTR)u.t[yy][x]=T.AG}}
+    for(let n=0;n<9;n++){const cx=4+Math.floor(rg()*48),cy=3+Math.floor(rg()*54);if(!farE(cx,cy,8))continue;lava(u,cx,cy,1.5+rg()*1.6,rg,(x,y)=>farE(x,y,5)&&![45,46,31,32,17,18].includes(y))}
+    for(let n=0;n<34;n++){const x=3+Math.floor(rg()*50),y=3+Math.floor(rg()*54);if(u.t[y][x]===T.AG&&farE(x,y,6)&&![44,47,30,33,16,19].includes(y))put(u,x,y,T.VT)}
+    fire(u,CFs[0][0],CFs[0][1],['Uma fogueira de viajantes, protegida do calor por rochas altas.','PV restaurados!']);
+    fire(u,CFs[1][0],CFs[1][1],['A última fogueira antes do cume. Descanse bem.','PV restaurados!']);
+    npcA(u,{id:'vigia',name:'Vigia Ônix',x:29,y:38,dir:2,look:[3,2,0,6,4,2,2],wander:0,lines:['Daqui para cima só tem o Cume, onde mora a Fênix.','Ela renasce uma vez. Quando as penas ficarem vermelhas como brasa, tome cuidado com as chuvas de fogo!']});
+    npcA(u,{id:'vigia2',name:'Aprendiz Cadu',x:29,y:10,dir:2,look:[2,1,4,0,1,0,3],wander:0,lines:['Cheguei até aqui! Vou esperar um pouco antes de entrar.','O que brilha no chão é perigoso. O que pisca vermelho está prestes a queimar.']});
+    sign(u,26,56,['Vulcão. Subida em três patamares.','Rios de lava só se cruzam pelas pontes de pedra.']);
+    sign(u,53,23,['Masmorra do Vulcão.','Entrada lacrada pelos anciões da vila.']);
+    clearAround(u,53,24,0);put(u,55,24,T.MN);put(u,55,25,T.MN);put(u,54,24,T.AG);put(u,54,25,T.AG);put(u,53,25,T.AG);put(u,53,24,T.AG);
+    u.warps.push({x:27,y:59,to:'vulcaovila',tx:19,ty:2,dir:0},{x:28,y:59,to:'vulcaovila',tx:20,ty:2,dir:0},
+      {x:27,y:0,to:'cratera',tx:14,ty:23,dir:1},{x:28,y:0,to:'cratera',tx:15,ty:23,dir:1});
+    u.warps.push({x:55,y:24,to:'vulcaodg',tx:21,ty:34,dir:1,need:'vdg',msg:'A entrada da masmorra está lacrada. Fale com o Ancião Pirro, na Vila do Vulcão.'},
+      {x:55,y:25,to:'vulcaodg',tx:22,ty:34,dir:1,need:'vdg',msg:'A entrada da masmorra está lacrada. Fale com o Ancião Pirro, na Vila do Vulcão.'});
+    u.spawn={x:27,y:58};u._rg=rg;return u;
+  }
+  let vul=null;
+  for(let seed=81;seed<500;seed++){
+    const m=genVulcao(seed),R=reachFrom(m,27,58);
+    if([[28,2],[54,24],[27,2],[27,36],[29,38]].every(([x,y])=>R.has(x,y))){vul=m;break}
+  }
+  if(!vul)throw new Error('vulcao: sem semente válida');
+  {
+    const m=vul,rg=m._rg,R=reachFrom(m,27,58),avoid=[[27,57,10],[28,2,9],[27,38,8],[27,10,8],[54,24,8]];
+    const plan=[
+      [48,57,[['salamandra',[30,32],3],['escbrasa',[30,33],3]]],
+      [33,44,[['cobralava',[33,36],4],['elecinza',[34,37],3],['salamandra',[33,35],2]]],
+      [19,30,[['golemagma',[37,40],3],['cobralava',[36,39],3],['escbrasa',[35,38],2]]],
+      [3,16,[['golemagma',[40,42],3],['elecinza',[38,41],3],['cobralava',[38,41],3]]]];
+    for(const [y0,y1,list] of plan)for(const [id,lv,n] of list){
+      const pts=pickSpots(m,rg,R.list,n,3,52,y0,y1,avoid,5);addMobs(m,id,lv,pts,5)}
+    delete m._rg;
+  }
+
+  /* ---------- Cratera (arena da Fênix) ---------- */
+  {
+    const W=30,H=26,c=mkMap('cratera','Cratera do Vulcão',W,H,T.RC,'cratera'),rg=rngf(441);
+    c.combat=true;
+    fill(c,1,1,28,24,T.BF);
+    for(let y=1;y<25;y++)for(let x=1;x<29;x++){const d=Math.hypot(x-14.5,y-10.5);if(d<6.2)c.t[y][x]=T.RU}
+    for(const [x,y] of [[2,2],[24,2],[2,17],[24,17]])fill(c,x,y,4,4,T.LV);
+    for(const [x,y] of [[9,19],[20,19],[7,12],[22,12]])fill(c,x,y,2,2,T.LV);
+    for(let x=1;x<29;x++){put(c,x,1,T.LV);put(c,x,24,x>=13&&x<=16?T.BF:T.LV)}
+    fill(c,13,19,4,6,T.BF);put(c,14,25,T.BF);put(c,15,25,T.BF);
+    c.warps.push({x:14,y:25,to:'vulcao',tx:27,ty:1,dir:0},{x:15,y:25,to:'vulcao',tx:28,ty:1,dir:0});
+    addMobs(c,'fenix',[40,40],[[15,9]],7);
+    c.spawn={x:14,y:23};
+  }
+
+  /* ---------- Masmorra do Vulcão ---------- */
+  {
+    const links=[[0,1],[0,2],[0,3],[1,4],[2,5],[3,6],[4,6],[5,6]];
+    const d=v31Cave({id:'vulcaodg',name:'Masmorra do Vulcão',W:44,H:36,seed:337,wall:T.HW,fl:T.RU,pillar:T.HW,music:'vulcaodg',dx:21,back:0,
+      rooms:[[16,29,12,6],[3,22,11,8],[30,22,11,9],[17,14,11,8],[3,6,12,9],[29,6,12,9],[16,2,12,6]],links,
+      lava:14,oreX:{10:30,11:10},lv:[36,40],
+      mobs:[['cobralava',[[1,2],[2,1],[4,1],[5,1]]],['golemagma',[[3,1],[5,1],[6,1],[4,1]]],['salamandra',[[1,1],[2,1],[5,1]]],['escbrasa',[[2,1],[3,1],[4,1]]],['elecinza',[[1,1],[3,1],[6,1]]]]});
+    d.warps=[{x:21,y:35,to:'vulcao',tx:54,ty:24,dir:2},{x:22,y:35,to:'vulcao',tx:54,ty:25,dir:2}];
+    /* baús */
+    const chs=[[1,{coins:300}],[2,{item:'Poção Grande',n:3}],[4,{coins:450}],[5,{item:'Poção Grande',n:2}],[6,{coins:700}]];
+    const rooms=[[16,29,12,6],[3,22,11,8],[30,22,11,9],[17,14,11,8],[3,6,12,9],[29,6,12,9],[16,2,12,6]];
+    const cnt=()=>{let n=0;for(let y=0;y<d.h;y++)for(let x=0;x<d.w;x++)if(d.t[y][x]===T.RU)n++;return n};
+    for(const [ri,c] of chs){const r=rooms[ri];let ok=false;
+      for(let t=0;t<400&&!ok;t++){const x=r[0]+1+Math.floor(Math.random()*(r[2]-2)),y=r[1]+1+Math.floor(Math.random()*(r[3]-2));
+        if(d.t[y][x]!==T.RU||d.ores[x+','+y]||(d.mobs||[]).some(e=>Math.abs(e.x-x)<2&&Math.abs(e.y-y)<2)||d.t[y-1][x]===T.RU&&d.t[y][x-1]===T.RU&&d.t[y][x+1]===T.RU&&d.t[y+1][x]===T.RU)continue;
+        const tot=cnt();d.t[y][x]=T.CH;const R=reachFrom(d,21,34);
+        if(R.list.length===tot-1){d.chests[x+','+y]=c;ok=true}else d.t[y][x]=T.RU}}
+  }
+
+  /* ---------- músicas e mapa-múndi ---------- */
+  Object.assign(TR,{
+    escaldante:compose({seed:401,root:55,sc:'phr',bpm:84,lead:'sawtooth',lv:.06,bass:'oct',bw:'triangle',bv:.15,arp:'slow',aw:'square',av:.05,dr:'march',dv:.6,rest:.45,echo:.35,ld:2,pa:[0,2,1,0,5,4,1,0],pb:[0,1,3,2,0,5,6,4]}),
+    vulcaovila:compose({seed:409,root:53,sc:'dor',bpm:92,lead:'triangle',lv:.14,bass:'half',bw:'triangle',bv:.14,arp:'slow',aw:'sine',av:.09,dr:'none',dv:0,rest:.3,echo:.3,ld:1.4,pa:[0,4,5,3,0,4,2,1],pb:[3,2,0,4,5,3,1,0]}),
+    vulcao:compose({seed:419,root:52,sc:'hmin',bpm:104,lead:'sawtooth',lv:.07,bass:'oct',bw:'sawtooth',bv:.14,arp:'broken',aw:'square',av:.04,dr:'march',dv:.9,rest:.35,echo:.3,ld:1.4,pa:[0,1,0,5,4,0,6,5],pb:[0,5,4,1,0,6,5,3]}),
+    cratera:compose({seed:421,root:50,sc:'phr',bpm:132,lead:'sawtooth',lv:.08,bass:'oct',bw:'sawtooth',bv:.17,arp:'broken',aw:'square',av:.05,dr:'march',dv:1,rest:.2,echo:.2,ld:.9,pa:[0,1,0,3,0,5,4,1],pb:[0,6,5,4,0,3,1,0]}),
+    vulcaodg:compose({seed:431,root:48,sc:'phr',bpm:90,lead:'triangle',lv:.08,bass:'oct',bw:'sawtooth',bv:.14,arp:'slow',aw:'sine',av:.08,dr:'march',dv:.7,rest:.5,echo:.5,ld:2.2,pa:[0,1,5,4,0,1,6,5],pb:[0,6,4,5,0,1,3,2]})});
+  for(const id of ['escaldante','vulcaovila','vulcao','cratera','vulcaodg'])MUSIC_OF[id]=id;
+  for(const id of ['v_cinza','v_brasa','v_erudito','v_lareira','v_pedro'])MUSIC_OF[id]='vulcaovila';
+  for(const p of WM){
+    if(p.n==='Caminho Escaldante')p.m=['escaldante'];
+    else if(p.n==='Vila do Vulcão')p.m=['vulcaovila','v_cinza','v_brasa','v_erudito','v_lareira','v_pedro'];
+    else if(p.n==='Vulcão')p.m=['vulcao','cratera','vulcaodg'];
+  }
+})();
+
+/* ===== v0.32 (parte 3): chefe Fênix, drops, fantasma, missões e NPCs da Vila do Vulcão ===== */
+CR.fenix.revive=1;CR.fenix.ghost='fenix';
+/* ---------- missões ---------- */
+Object.assign(QUESTS,{
+  esc1:{name:'Cinzas inquietas',giver:'Viajante Orso',kill:'elecinza',n:6,reward:{coins:260,xp:220,item:'Poção Grande',itemN:3},
+    offer:['Viajo por aqui há anos, mas os Elementais de Cinzas ficam mais e mais numerosos.','Derrote 6 deles. Mas cuidado: eles explodem ao morrer! Dê um passo para trás.'],
+    doing:['Os Elementais de Cinzas rondam o caminho, entre as chamas do chão.'],
+    done:['Que alívio! O caminho está mais seguro.','Leve 260 pansas e 3 Poções Grandes. Eu mesmo as preparei.']},
+  vq1:{name:'Brasas no caminho',giver:'Ancião Pirro',kill:'escbrasa',n:6,imp:1,reward:{coins:180,xp:250,item:'Poção Grande',itemN:2},
+    offer:['Então você veio do Caminho Escaldante. A vila agradece quem tem coragem.','Nossos mineiros não passam mais: os Escorpiões de Brasa tomaram a estrada.','Derrote 6 deles e conversaremos sobre algo maior: a masmorra do Vulcão.'],
+    doing:['Os Escorpiões de Brasa vivem no Caminho Escaldante, a oeste da vila.'],
+    done:['A estrada está livre outra vez. Você tem a minha confiança.','Aqui estão 180 pansas e 2 Poções Grandes.']},
+  vq2:{name:'Metal para o selo',giver:'Ancião Pirro',kf:'vdl',n:1,imp:1,what:'entregar 5 Magma e 2 Pedaços de Golem',reward:{coins:300,xp:350},
+    offer:['A masmorra foi lacrada por um selo de rocha fundida. Para reforçá-lo, ou rompê-lo, preciso de metal ainda quente.','Traga 5 Magma e 2 Pedaços de Golem. Eles se tiram dos rochedos da Caverna Queimada e dos Golens.','Fale comigo de novo quando tiver tudo.'],
+    doing:['Preciso de 5 Magma e 2 Pedaços de Golem. Os rochedos da Caverna Queimada guardam o Magma; os Golens deixam os Pedaços.'],
+    done:['Isto é metal de verdade! Sinto o calor daqui.','Tome 300 pansas pela entrega.']},
+  vq3:{name:'Rastro de lava',giver:'Ancião Pirro',kill:'cobralava',n:5,imp:1,reward:{coins:420,xp:500,item:'Poção Grande',itemN:2},
+    offer:['O selo está fraco, mas algo o ataca por dentro: as Cobras de Lava.','Elas rastejam nas encostas do Vulcão, perto dos rios de fogo. Derrote 5 delas.'],
+    doing:['As Cobras de Lava vivem na encosta do Vulcão, ao norte. Fique longe dos rios de fogo!'],
+    done:['Você é mesmo valente!','Aqui está sua recompensa: 420 pansas e 2 Poções Grandes.']},
+  vq4:{name:'Guardiões de Magma',giver:'Ancião Pirro',kill:'golemagma',n:4,imp:1,reward:{coins:800,xp:900,item:'Poção Grande',itemN:3,flag:'vdg'},
+    offer:['Falta a última prova. Os Golens de Magma guardam a porta da masmorra.','Derrote 4 deles, e eu mesmo abro o selo.'],
+    doing:['Os Golens de Magma andam pela encosta do Vulcão, mais acima. Ataque de longe!'],
+    done:['Está feito. Rompi o selo da masmorra, ao leste da encosta do Vulcão.','Leve 800 pansas e 3 Poções Grandes. Que as brasas guiem você.']}
+});
+const VCH=['vq1','vq2','vq3','vq4'];
+const takeIt=(n,c)=>{G.items[n]=(G.items[n]||0)-c;if(G.items[n]<=0)delete G.items[n]};
+function vchainTalk(n){
+  let s=G.flags.vq||0;
+  while(s<VCH.length&&(G.flags['q:'+VCH[s]]||0)===2)s++;
+  G.flags.vq=s;
+  if(s>=VCH.length){say(['A masmorra está aberta, {n}. Que as brasas guiem seus passos.','No cume, a Fênix renasce uma vez. Prepare-se para lutar duas vezes.'],n.name);return}
+  const id=VCH[s],Q=QUESTS[id],st=G.flags['q:'+id]||0;
+  if(st===0){say(Q.offer,n.name,()=>{G.flags['q:'+id]=1;G.flags['qs:'+id]=G.flags[QF(Q)]||0;sfx('save');hpHud();autoSave(true)});return}
+  const finish=()=>say(Q.done,n.name,()=>{G.flags['q:'+id]=2;giveReward(Q.reward);sfx('item');toast('Missão completa: '+Q.name);
+    if(id==='vq4')toastQ('A entrada da masmorra foi aberta!');hpHud();autoSave(true)});
+  if(id==='vq2'&&questProg(id)<1){
+    if((G.items['Magma']||0)>=5&&(G.items['Pedaço de Golem']||0)>=2){takeIt('Magma',5);takeIt('Pedaço de Golem',2);G.flags.vdl=(G.flags.vdl||0)+1;hpHud()}
+    else{say(Q.doing.concat('(Magma: '+(G.items['Magma']||0)+'/5 · Pedaço de Golem: '+(G.items['Pedaço de Golem']||0)+'/2)'),n.name);return}
+  }
+  const p=Math.min(Q.n,questProg(id));
+  if(p>=Q.n){finish();return}
+  say(Q.doing.concat('('+p+'/'+Q.n+' derrotados)'),n.name);
+}
+function v32Talk(n){
+  if(n.act==='vchain'){vchainTalk(n);return true}
+  if(n.act==='smith2'){
+    say(['Sou Kaldor, mestre da forja do Vulcão.','Com a Essência de um grande guardião, desperto passivas escondidas nas suas peças forjadas.'],n.name,()=>
+      choose('Mestre Kaldor',['Reforjar uma peça','Vender peças forjadas','Falar sobre a reforja','Sair'],i=>{
+        if(i===0)UI.go('reforja');
+        else if(i===1)UI.go('vsell');
+        else if(i===2)say(['Cada reforja gasta 1 Essência de Chefe e algumas pansas.','Você ganha uma passiva aleatória. Se a peça já tiver passivas, pode trocar uma antiga ou somar a nova, até 3 no total.','Só peças que você mesmo forjou aceitam a reforja. Eu compro essas peças por 25% a mais.'],n.name);
+      },()=>{}));
+    return true}
+  if(n.act==='shop2'){say(['Bem-vindo(a)! As melhores armaduras e poções da encosta do Vulcão.','Dê uma olhada.'],n.name,()=>UI.go('shopv'));return true}
+  return false;
+}
+
+/* ---------- chefe: Fênix ---------- */
+function bossLine(e,ux,uy){e.ax=ux;e.ay=uy}
+function fnxShoot(e,ux,uy,n,spread,sp,atkK){
+  const cx=e.px+8,cy=e.py+BY+BH/2,a0=Math.atan2(uy,ux);
+  for(let i=0;i<n;i++){const a=n===1?a0:a0+(i/(n-1)-0.5)*spread;
+    G.eproj.push({x:cx+Math.cos(a)*10,y:cy+Math.sin(a)*10,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,d:0,max:TS*14,atk:e.atk*atkK,id:'fenix'})}
+  sfx('fogo');
+}
+function bossReset(e){
+  e.bact=0;e.ai='idle';e.bs='move';e.bidle=0;e.rev=0;e.hp=e.mhp;e.immune=0;e.dots=null;
+  e.px=e.hc.x-8;e.py=e.hc.y-BY-BH/2;
+  if(G.mobs)for(const m of G.mobs)if(m.adds)m.dead=true,m.deadT=9;
+}
+function bossAI(e,dt,tgs){
+  if(e.bs==null){e.bs='move';e.bt=0;e.bcd=2}
+  e.immune=Math.max(0,(e.immune||0)-dt);e.stun=0;e.paral=0;e.bind=0;
+  const cx=e.px+8,cy=e.py+BY+BH/2;
+  let tg=null,bd=1e9;for(const t of tgs){const d=Math.hypot(t.cx-cx,t.cy-cy);if(d<bd){bd=d;tg=t}}
+  const hd=Math.hypot(cx-e.hc.x,cy-e.hc.y);
+  if(!e.bact){
+    if(tg&&bd<8*TS&&!G.fadeDir){e.bact=1;e.ai='chase';e.bs='move';e.bcd=1.6;e.bidle=0;sfx('bump');toastQ('A Fênix desperta!')}
+    return;
+  }
+  if(!tg||bd>20*TS||G.dead){
+    e.bidle=(e.bidle||0)+dt;if(e.bidle>5){bossReset(e)}return}
+  e.bidle=0;
+  const ux=(tg.cx-cx)/(bd||1),uy=(tg.cy-cy)/(bd||1),ph2=!!e.rev,spd=SPD[e.id]*TS*(ph2?1.3:1);
+  e.cd=Math.max(0,e.cd-dt);e.bcd=(e.bcd||0)-dt;e.bt=(e.bt||0)-dt;
+  const wk=ph2?1.6:1;
+  if(e.bs==='rise'){if(e.bt<=0)e.bs='move';return}
+  if(e.bs==='fan0'){bossLine(e,ux,uy);if(e.bt<=0){fnxShoot(e,ux,uy,ph2?7:5,ph2?1.1:0.9,ph2?120:104,0.5);e.bs='move';e.bcd=ph2?1.5:2.4}return}
+  if(e.bs==='ring0'){if(e.bt<=0){const n=14,off=Math.random()*6.283;for(let i=0;i<n;i++){const a=off+i*6.283/n;G.eproj.push({x:cx+Math.cos(a)*10,y:cy+Math.sin(a)*10,vx:Math.cos(a)*84,vy:Math.sin(a)*84,d:0,max:TS*12,atk:e.atk*0.42,id:'fenix'})}sfx('fogo');G.shake=Math.max(G.shake,0.15);e.bs='move';e.bcd=1.8}return}
+  if(e.bs==='dive0'){if(e.bt<=0){e.bs='dive1';e.bt=0.38;sfx('swing')}return}
+  if(e.bs==='dive1'){
+    const sp=e.dlen/0.38*dt;moveEnt(e,e.dux*sp,e.duy*sp,true);e.ax=e.dux;e.ay=e.duy;e.moving=true;
+    if(!e.dhit){const ccx=e.px+8,ccy=e.py+BY+BH/2;
+      for(const t of tgs){if(Math.hypot(t.cx-ccx,t.cy-ccy)<TS*1.6){e.dhit=1;if(t.self)damagePlayer({atk:e.atk*0.8,id:e.id});else if(t.ally)allyHurt(t.ally,e.atk*0.8);else if(typeof netDamage==='function')netDamage(t.pid,e.atk*0.8*foeMult(e.id));break}}}
+    if(e.bt<=0){e.bs='move';e.bcd=ph2?1.4:2.2}return}
+  /* movimento: mantém distância média */
+  const want=4.8*TS;let mv=false;
+  if(bd>want+TS)mv=mobMove(e,ux,uy,spd,dt);
+  else if(bd<want-TS*1.5)mv=mobMove(e,-ux,-uy,spd*0.6,dt);
+  else mv=mobMove(e,-uy*(e.sid%2?1:-1),ux*(e.sid%2?1:-1),spd*0.5,dt);
+  e.ax=ux;e.ay=uy;
+  if(bd<2*TS&&e.cd<=0){e.cd=1.2;v32Boom(cx,cy,TS*2,e.atk*0.55,e.id);sfx('hit')}
+  if(e.bcd<=0){
+    const pool=ph2?['fan','rain','rain','dive','ring']:['fan','rain','dive'];
+    const k=pool[Math.floor(Math.random()*pool.length)];
+    if(k==='fan'){e.bs='fan0';e.bt=0.55/wk}
+    else if(k==='ring'){e.bs='ring0';e.bt=0.7;G.tele=G.tele||[];G.tele.push({k:'warn',x:cx,y:cy,r:TS*1.6,t:0,life:0.7})}
+    else if(k==='rain'){
+      const n=ph2?8:5;G.tele=G.tele||[];
+      for(let i=0;i<n;i++){
+        const a=Math.random()*6.283,r=i===0?0:TS*(1+Math.random()*3.2);
+        const x=tg.cx+Math.cos(a)*r,y=tg.cy+Math.sin(a)*r;
+        G.tele.push({k:'warn',x,y,r:TS*1.35,t:0,life:1.1+i*0.07,fn:q=>{if(!e.dead)v32Boom(q.x,q.y,q.r,e.atk*0.7,e.id)}});
+      }
+      sfx('fogo');e.bcd=ph2?1.7:2.6;
+    }else{
+      const len=Math.min(9*TS,bd+TS*2);e.dux=ux;e.duy=uy;e.dlen=len;e.dhit=0;e.bs='dive0';e.bt=0.9/wk;
+      G.tele=G.tele||[];G.tele.push({k:'line',x:cx,y:cy,dx:ux,dy:uy,len,w:TS*0.9,t:0,life:e.bt});
+    }
+  }
+}
+function bossSummon(e){
+  const rg=(e.lv||40)-20,n=2;let made=0;
+  for(let tries=0;tries<40&&made<n;tries++){
+    const a=Math.random()*6.283,tx=Math.round((e.px+8)/TS+Math.cos(a)*4),ty=Math.round((e.py+BY+BH/2)/TS+Math.sin(a)*4);
+    if(!inb(G.map,tx,ty)||SOLID.has(G.map.t[ty][tx])||G.map.t[ty][tx]===T.LV)continue;
+    const m=mkMob({id:'elecinza',lv:[rg,rg+2],x:tx,y:ty,r:5,i:900+made});m.noResp=1;m.adds=1;m.ai='chase';G.mobs.push(m);made++}
+}
+function bossRevive(e){
+  const C=CR[e.id];if(!C||!C.revive||e.rev||e.proxy)return false;
+  const cx=e.px+8,cy=e.py+BY+BH/2;
+  e.rev=1;e.hp=Math.round(e.mhp*0.4);e.immune=2.4;e.bs='rise';e.bt=2.4;e.bcd=2;e.dots=null;e.hurt=0.4;
+  v32Boom(cx,cy,TS*4,e.atk*0.6,e.id);
+  for(let i=0;i<18;i++)G.vfx.push({k:'spark',x:cx,y:cy,vx:(Math.random()-.5)*120,vy:(Math.random()-.5)*120,t:0,life:0.7+Math.random()*0.4,c:Math.random()<.5?'#ffd060':'#ff6a1a'});
+  G.shake=Math.max(G.shake||0,0.6);sfx('kill');sfx('fogo');
+  toastQ('A Fênix renasce das cinzas!');
+  bossSummon(e);
+  return true;
+}
+/* ---------- drops dos chefes (cada jogador que causou dano rola o seu) ---------- */
+function bossLoot(i,ex,ey){
+  const C=CR[i.id];if(!C||!C.boss)return;
+  let n=Math.random()<0.97?1:0;if(n&&Math.random()<0.35){n++;if(Math.random()<0.12)n++}
+  if(n){addItem('Essência de Chefe',n);toastQ('Você recebeu Essência de Chefe ×'+n+'!')}
+  const k=C.ghost;
+  if(k&&GHK[k]&&Math.random()<0.35){
+    const have=G.flags.gk===k||(typeof gsv==='function'&&gsv().includes(k));
+    if(have){addItem('Essência de Chefe',1);toastQ('Você já tem o fantasma '+GHK[k].n+'. Ganhou outra Essência de Chefe!')}
+    else{toastQ('Um fantasma desperta das cinzas...');setTimeout(()=>{try{if(!G.dead)unlockGhost(k)}catch(_){}},2600)}
+  }
+}
+
+/* ---------- Fênix de Brasa (fantasma lendário, só dos chefes) ---------- */
+GHI.push('fenix');NEWKS.add('fenix');
+GHK.fenix={id:10,n:'Fênix de Brasa',rar:'l',base:2,cd1:6,boss:1,
+  d:'Uma ave de fogo, nascida das cinzas da Fênix do Vulcão. Só aparece para quem derrota a grande Fênix.',
+  abil:[{n:'Rasante de fogo',s:'Rasante',lv:1,cost:8,d:'A Fênix cruza a frente numa linha de fogo (6 tiles), queimando e empurrando os inimigos atingidos. A mira travada não funciona. Gasta 8 de estamina. Recarga de 6s.'},
+    {n:'Renascer em chamas',s:'Renascer',lv:5,cd:35,cost:20,d:'Uma explosão de fogo em volta de você (raio de 3 tiles) queima os inimigos e restaura 20% da sua vida. Nenhuma mira funciona. Gasta 20 de estamina. Recarga de 35s.'}]};
+Object.assign(GAIM,{fenix:['dot','none']});
+function drawFenixG(c,x,y,fl,t){
+  fl=fl||1;const r=(col,a,b,w,h)=>{c.fillStyle=col;c.fillRect(x+(fl>0?a:-a-w),y+b,w,h)};
+  const fw=Math.sin(t*9)*3;
+  r('#ff5a1a',-14,-8-fw,6,3);r('#ffb040',-16,-9-fw,3,2);r('#ff5a1a',8,-8+fw,6,3);r('#ffb040',13,-9+fw,3,2);  /* asas */
+  r('#c8300a',-9,-5-fw*0.5,18,3);
+  r('#ff7a1a',-6,-4,12,9);r('#ffb040',-4,-2,8,5);r('#ffe27a',-2,0,4,2);   /* corpo */
+  r('#ff7a1a',-3,-11,7,7);r('#ffb040',-2,-10,5,3);r('#fff',0,-9,2,2);r('#141414',1,-9,1,1);r('#ffd060',3,-8,3,2);  /* cabeça e bico */
+  r('#ff3a10',-2,-14,2,3);r('#ff7a1a',1,-15,2,4);r('#ffd060',-1,-13,1,2);  /* crista */
+  const w=Math.sin(t*7)*2;
+  r('#c8300a',-4,5,3,5+w);r('#ff7a1a',-1,5,3,7-w);r('#ffd060',-2,10+w,2,2);   /* cauda */
+  if(Math.sin(t*13)>0.2){c.fillStyle='#ffd060';c.fillRect(Math.round(x+(fl>0?-8:7)),Math.round(y-12+Math.sin(t*5)*3),1,2)}
+}
+/* H1: rasante */
+function fnxH1(){
+  if(!payCost(8)){setCd('fantasma',0,0.25);return true}
+  const d=gDir('none'),[cx,cy]=pcen();faceTo(d);
+  G.fnl={t:0,dx:d[0],dy:d[1],x:cx,y:cy,hit:new Set()};
+  sfx('fogo');G.shake=Math.max(G.shake,0.12);setCd('fantasma',0,6);
+  gxSend({k:'fbr',x:Math.round(cx),y:Math.round(cy),ux:d[0],uy:d[1],len:6*TS,l:0.45});
+  return true;
+}
+function fnxH2(){
+  if(!payCost(20)){setCd('fantasma',1,0.25);return true}
+  const [cx,cy]=pcen(),atk=gAtk()*3.2;
+  mobsIn(cx,cy,3*TS,(m,dx,dy)=>{const [ux,uy]=unit(dx||0.01,dy);hitMob(m,atk,{sp:'fantasma'},Object.assign(BURN(),{push:{vx:ux*(m.pvp?90:160),vy:uy*(m.pvp?90:160),t:0.2}}))});
+  bigBoom(cx,cy,3*TS);healPct(0.2);sfx('kill');sfx('fogo');G.shake=Math.max(G.shake,0.3);setCd('fantasma',1,35);
+  gxSend({k:'bex',x:Math.round(cx),y:Math.round(cy),R:Math.round(3*TS),l:0.45});
+  return true;
+}
+Object.assign(NK,{fenix:[{tap:fnxH1},{tap:fnxH2}]});
+function fnxUpdate(dt){
+  if(G.dead){G.fnl=null;return}
+  const w=G.fnl;if(!w||G.tstop>0)return;
+  w.t+=dt;const front=6*TS*Math.min(1,w.t/0.22),atk=gAtk()*2.4;
+  for(const e of G.mobs){
+    if(e.dead||w.hit.has(e))continue;
+    const dx=e.px+8-w.x,dy=e.py+BY+BH/2-w.y,f=dx*w.dx+dy*w.dy,l=Math.abs(dx*w.dy-dy*w.dx);
+    if(f>-6&&f<front+6&&l<TS*0.9){w.hit.add(e);hitMob(e,atk,{sp:'fantasma'},Object.assign(BURN(),{push:{vx:w.dx*(e.pvp?170:260),vy:w.dy*(e.pvp?170:260),t:e.pvp?0.25:0.25}}))}
+  }
+  if(w.t>=0.4)G.fnl=null;
+}
 
 </script>
 </body></html>
