@@ -514,8 +514,9 @@ function drawGear(g,E,dir,st,x,y){
     if(front){R('#c9a24a',6,10,4,1);
       if(E.u==='Crucifixo'){R('#f0c040',7,11,2,3);R('#f0c040',6,12,4,1);R('#fff0a8',7,11,1,2)}
       else if(E.u==='Pedra Filosofal'){R('#c01c2a',7,11,2,3);R('#ff8a8a',7,11,1,1);R('#7a0c18',8,13,1,1)}
-      else if(E.u==='Café'){R('#f4f4f4',6,11,3,3);R('#6b3a1e',6,11,3,1);R('#f4f4f4',9,12,1,1)}}
-    else{R('#c9a24a',5,11,1,1);R(E.u==='Pedra Filosofal'?'#c01c2a':E.u==='Café'?'#f4f4f4':'#f0c040',5,12,1,2)}}
+      else if(E.u==='Café'){R('#f4f4f4',6,11,3,3);R('#6b3a1e',6,11,3,1);R('#f4f4f4',9,12,1,1)}
+      else if(E.u==='Amuleto Antigelo'){R('#8ad0ff',7,11,2,3);R('#ffffff',7,11,1,1);R('#3a8ad8',8,13,1,1)}}
+    else{R('#c9a24a',5,11,1,1);R(E.u==='Pedra Filosofal'?'#c01c2a':E.u==='Café'?'#f4f4f4':E.u==='Amuleto Antigelo'?'#8ad0ff':'#f0c040',5,12,1,2)}}
   g.restore();
 }
 
@@ -704,7 +705,7 @@ function boxHitsSolid(bx,by,avoid){
   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
     if(!inb(m,x,y)||(SOLID.has(m.t[y][x])&&!(WWALK&&m.t[y][x]===T.W))||m.chests[x+','+y])return true;
     if(lockedAt(m,x,y))return true;
-    if(avoid&&(m.t[y][x]===T.DR||m.t[y][x]===T.LV||m.t[y][x]===T.VT||m.warps.some(w=>w.x===x&&w.y===y)))return true;
+    if(avoid&&(m.t[y][x]===T.DR||m.t[y][x]===T.LV||m.t[y][x]===T.VT||m.t[y][x]===T.HO||m.warps.some(w=>w.x===x&&w.y===y)))return true;
   }
   return false;
 }
@@ -5049,7 +5050,7 @@ const SCR={
         mi('Opções',()=>UI.go('options'),'tb'),
         mi('Créditos',()=>UI.go('credits'),'tb'),
         mi('Sair',()=>UI.go('exit'),'tb')),
-      h('div',{class:'foot'},'Versão 0.32'));
+      h('div',{class:'foot'},'Versão 0.33'));
     return w;
   },
   slots({mode}){
@@ -5321,6 +5322,7 @@ window.__vl={G,S,UI,NET,IN,MAPS,startGame,getSlot};
 /* ===== Telas do RPG: inventário, missões, loja ===== */
 const sectionTitle=t=>h('h3',{class:'sec'},t);
 const gearDesc=n=>{const x=GEAR[n];
+  if(x.frost)return'Impede de congelar em qualquer lugar do jogo (Caverna Congelada, Caminho e Montanha)';
   if(x.vsNA)return'Vida +'+String(x.regen).replace('.',',')+'% a mais a cada 5s sem dano; +'+x.vsNA+'% de dano contra monstros que não são animais';
   if(x.magiaDmg)return'+'+x.magiaDmg+'% de dano de magia e alquimia; recarga da alquimia −'+x.alqCd+'%';
   if(x.spd)return'+'+x.spd+'% de velocidade ao andar e correr; estamina sobe '+x.sta+'% mais rápido';
@@ -5357,6 +5359,7 @@ function iconRects(kind,name,c1,c2){
     case 'ar':R.push([2,4,9,2,'#cfeeff'],[9,3,4,2,'#cfeeff'],[3,8,10,2,'#9fd8f5'],[11,7,3,2,'#9fd8f5'],[2,12,7,2,'#cfeeff']);break;
     case 'u':
       if(name==='Pedra Filosofal'){R.push([7,1,2,3,'#c9a24a'],[5,3,6,1,'#c9a24a'],[7,4,2,1,'#c9a24a'],[7,5,2,1,'#e0302e'],[6,6,4,1,'#e0302e'],[5,7,6,4,'#c01c2a'],[6,11,4,1,'#c01c2a'],[7,12,2,1,'#901020'],[6,7,2,2,'#ff8a8a'],[9,9,1,2,'#7a0c18']);break}
+      if(name==='Amuleto Antigelo'){R.push([7,1,2,3,'#c9a24a'],[5,3,6,1,'#c9a24a'],[7,4,2,1,'#c9a24a'],[7,5,2,1,'#bfe6ff'],[6,6,4,1,'#8ad0ff'],[5,7,6,4,'#5aa8e8'],[6,11,4,1,'#3a8ad8'],[7,12,2,1,'#2a6ab8'],[6,7,2,2,'#ffffff'],[9,9,1,2,'#2a6ab8']);break}
       if(name==='Café'){R.push([4,6,8,7,'#f4f4f4'],[12,7,2,1,'#f4f4f4'],[13,8,1,3,'#f4f4f4'],[12,10,2,1,'#f4f4f4'],[5,7,6,2,'#6b3a1e'],[4,13,8,1,'#cfd4e0'],[6,2,1,3,'#cfd4e0'],[8,1,1,4,'#cfd4e0'],[10,3,1,2,'#cfd4e0']);break}
       R.push([6,1,4,1,'#c9a24a'],[7,2,2,12,'#f0c040'],[3,5,10,2,'#f0c040'],[7,3,1,10,'#fff0a8'],[4,5,2,1,'#fff0a8'],[7,13,2,1,'#b8862a']);break;
     case 'slipper':R.push([5,1,6,2,'#f4f4f4'],[4,3,8,9,'#f4f4f4'],[5,12,6,3,'#f4f4f4'],[4,10,8,2,'#cfd4e0'],[7,5,2,3,'#2f7de1'],[5,7,2,2,'#2f7de1'],[9,7,2,2,'#2f7de1'],[7,4,2,2,'#1b5bb0']);break;
@@ -6190,7 +6193,7 @@ function updateEproj(dt){
 function drawEproj(cam){
   for(const q of (G.eproj||[])){
     const x=q.x-cam.x,y=q.y-cam.y,f=Math.floor(G.t*20)%2;
-    const ice=q.id==='raposaneve';
+    const ice=q.id==='raposaneve'||q.id==='fgelo'||q.id==='mamute';
     g.fillStyle=ice?'#3a8ad8':'#d8321e';g.beginPath();g.arc(x,y,4+f,0,6.283);g.fill();
     g.fillStyle=ice?'#9ad8ff':'#ff9a3a';g.beginPath();g.arc(x,y,3,0,6.283);g.fill();
     g.fillStyle=ice?'#f4fdff':'#fff0a0';g.beginPath();g.arc(x,y,1.4,0,6.283);g.fill();
@@ -6308,6 +6311,14 @@ function drawMeiri(gc,x,y,t){
 
 /* ---------- Notícias ---------- */
 const NEWS=[
+ {v:'0.33',d:'18/12/2026 às 12:25',t:'Trilha da Neve: Caminho para a Montanha, Montanha da Neve e o Mamute Colossal',l:[
+  'Nova saída: porta no lado leste da Caverna Congelada > Caminho para a Montanha > Montanha da Neve > Cume. Todos os trajetos funcionam nos dois sentidos.',
+  'Caminho para a Montanha (nível 18 a 24): Lobos, Raposas das Neves, Ursos Polares e Esqueletos Congelados. O frio da caverna continua: parado, você congela. Fogueiras no caminho aquecem e curam. Buracos no gelo: atravesse só pelas pontes de gelo (escorregam!). Cair custa vida e leva você de volta ao último chão seguro.',
+  'Montanha da Neve (nível 35 a 55): Yetis, Golens de Gelo, Lobos Alfa e Fantasmas de Gelo. A nevasca vem em ciclos (o vento empurra e a visão fecha), avalanches avisam com uma faixa vermelha no chão e você congela sozinho: rápido parado (3s), devagar andando. Só o fogo descongela. Dois acampamentos com fogueira, tendas e o Montanhista Rurik e a Alpinista Helga.',
+  'Novo item: Amuleto Antigelo, forjado com 20 Gelo Compactado + 5 Minério de Cobalto + 150 pansas. Impede de congelar em qualquer lugar. Ocupa o mesmo espaço do Crucifixo, Café e Pedra Filosofal.',
+  'Novo chefe: Mamute Colossal, no Cume da Montanha (nível 55). Pisadas, investida, estacas de gelo, leque de cacos e rugido que congela. Muda de fase com 50% de vida e chama dois Lobos Alfa. Renasce em 30 minutos, cada jogador que causou dano sorteia seu próprio prêmio (Essência de Chefe quase certa).',
+  'Novo fantasma de chefe: Mamute de Gelo (Pisada glacial e Nevasca do Mamute). 35% de chance ao vencer o chefe.',
+  'Correção: a habilidade 1 da Fênix agora usa a bolinha de mira corretamente.']},
  {v:'0.32',d:'17/12/2026 às 17:40',t:'Trilha do Fogo: Caminho Escaldante, Vila do Vulcão, Vulcão e a Fênix',l:[
   'Novo caminho: Vila Koriki (saída leste) ou Caverna Queimada (porta no topo) > Caminho Escaldante > Vila do Vulcão > Vulcão. Todos os trajetos funcionam nos dois sentidos.',
   'Caminho Escaldante (nível 15 a 20): Escorpiões de Brasa (a picada queima), Salamandras (cospem faíscas), Elementais de Cinzas (explodem ao morrer) e Golens. O chão solta chamas que acendem e apagam: veja o brilho antes de pisar. Tem fogueira para descansar, baús escondidos e o Viajante Orso com uma missão.',
@@ -7631,6 +7642,7 @@ function drawNewGhost(c,k,x,y,t,i,o){
   if(k==='star')drawStar(c,x,y,o.fl,t);else if(k==='pedra')drawPedra(c,x,y,o.fl,t,o);else if(k==='diam')drawDiam(c,x,y,o.fl,t,o);
   else if(k==='bomb')drawBomb(c,x,y,o.fl,t);else if(k==='frango')drawFrango(c,x,y,o.fl,t);else if(k==='yice')drawYice(c,x,y,o.fl,t);
   else if(k==='fenix'&&typeof drawFenixG==='function')drawFenixG(c,x,y,o.fl,t);
+  else if(k==='mamute'&&typeof drawMamutG==='function')drawMamutG(c,x,y,o.fl,t);
 }
 
 /* ---------- visuais remotos ---------- */
@@ -8522,17 +8534,8 @@ function v31Update(dt){
     if(ps.lt<=0){ps.lt=0.7;psHurt(Math.max(4,Math.round(mhp*0.28)),'#ff5a1e',true);psTxt('Lava!','#ff7a2a')}
   }
   if(ps.burn>0){ps.bt-=dt;if(ps.bt<=0){ps.bt+=0.5;psHurt(Math.max(1,Math.round(mhp*0.025)),'#ff9a3a',false)}}
-  /* frio da Caverna Congelada */
-  if(G.id==='congelada'){
-    const mv=Math.hypot(p.px-(ps.lx==null?p.px:ps.lx),p.py-(ps.ly==null?p.py:ps.ly))>0.02;
-    let fz=G.fz||0;
-    if(mv){ps.fzW+=dt;if(fz<=0)ps.fzI=0;
-      if(ps.fzW>=1&&fz>0)fz=Math.max(0,fz-dt/0.3)}
-    else{ps.fzW=0;ps.fzI+=dt;
-      if(ps.fzI>=6)fz=Math.min(1,fz+dt/5)}
-    G.fz=fz;
-    if(fz>=1&&!mv){ps.fzT-=dt;if(ps.fzT<=0){ps.fzT=1;psHurt(Math.max(2,Math.round(mhp*0.06)),'#8ad0ff',true)}}else ps.fzT=0;
-  }else G.fz=0;
+  /* frio (Caverna Congelada, Caminho e Montanha) */
+  v33Frost(dt,mhp,Math.hypot(p.px-(ps.lx==null?p.px:ps.lx),p.py-(ps.ly==null?p.py:ps.ly))>0.02);
   ps.lx=p.px;ps.ly=p.py;
 }
 function v31Hud(){
@@ -8555,7 +8558,7 @@ function v31Hud(){
   if(ps.slow>0)rows.push(['Lento '+Math.ceil(ps.slow)+'s','#8ad0ff']);
   if(fz>=1)rows.push(['CONGELADO! Ande!','#e8fbff']);
   else if(fz>0.01)rows.push(['Congelando…','#bfe6ff']);
-  else if(G.id==='congelada'&&ps.fzI>=3.5&&!G.dlg&&!G.menu)rows.push(['Você sente muito frio… mexa-se!','#bfe6ff']);
+  else if(isFrostMap()&&!hasAntiFreeze()&&ps.fzI>=(G.id==='montanha'?1.5:3.5)&&!G.dlg&&!G.menu)rows.push(['Você sente muito frio… mexa-se!','#bfe6ff']);
   rows.forEach((r,i)=>ovText(r[0],120,12+i*11,r[1],F));
 }
 
@@ -8818,6 +8821,7 @@ function ventUnder(){
 }
 function drawV32(ppx,ppy,cam){
   const m=G.map;if(!m)return;
+  if(typeof drawV33==='function')drawV33(cam);
   const x0=Math.max(0,Math.floor(cam.x/TS)-1),x1=Math.min(m.w-1,Math.floor((cam.x+240)/TS)+1),y0=Math.max(0,Math.floor(cam.y/TS)-1),y1=Math.min(m.h-1,Math.floor((cam.y+160)/TS)+1);
   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)if(m.t[y][x]===T.VT){
     const st=ventState(x,y,G.t),sx=Math.round(x*TS-cam.x),sy=Math.round(y*TS-cam.y),f=Math.floor(G.t*14);
@@ -8830,8 +8834,8 @@ function drawV32(ppx,ppy,cam){
   for(const q of(G.tele||[])){
     const sx=q.x-cam.x,sy=q.y-cam.y;
     if(q.k==='boom'){const a=1-q.t/q.life;g.fillStyle='rgba(255,120,30,'+(0.5*a)+')';g.beginPath();g.arc(sx,sy,q.r*(0.5+0.5*(1-a)),0,6.283);g.fill();g.fillStyle='rgba(255,230,140,'+(0.6*a)+')';g.beginPath();g.arc(sx,sy,q.r*0.4*(1-a)+3,0,6.283);g.fill()}
-    else if(q.k==='warn'){const a=q.t/q.life;g.fillStyle='rgba(255,60,20,'+(0.15+0.25*a)+')';g.beginPath();g.arc(sx,sy,q.r,0,6.283);g.fill();g.strokeStyle='rgba(255,200,80,'+(0.5+0.4*a)+')';g.lineWidth=1;g.beginPath();g.arc(sx,sy,q.r*a,0,6.283);g.stroke();g.beginPath();g.arc(sx,sy,q.r,0,6.283);g.stroke()}
-    else if(q.k==='line'){const a=q.t/q.life;g.save();g.translate(sx,sy);g.rotate(Math.atan2(q.dy,q.dx));g.fillStyle='rgba(255,60,20,'+(0.12+0.3*a)+')';g.fillRect(0,-q.w,q.len,q.w*2);g.restore()}
+    else if(q.k==='warn'){const a=q.t/q.life;g.fillStyle=(q.ice?'rgba(70,150,255,':'rgba(255,60,20,')+(0.15+0.25*a)+')';g.beginPath();g.arc(sx,sy,q.r,0,6.283);g.fill();g.strokeStyle=(q.ice?'rgba(210,240,255,':'rgba(255,200,80,')+(0.5+0.4*a)+')';g.lineWidth=1;g.beginPath();g.arc(sx,sy,q.r*a,0,6.283);g.stroke();g.beginPath();g.arc(sx,sy,q.r,0,6.283);g.stroke()}
+    else if(q.k==='line'){const a=q.t/q.life;g.save();g.translate(sx,sy);g.rotate(Math.atan2(q.dy,q.dx));g.fillStyle=(q.ice?'rgba(70,150,255,':'rgba(255,60,20,')+(0.12+0.3*a)+')';g.fillRect(0,-q.w,q.len,q.w*2);g.restore()}
   }
 }
 /* ---------- atualização: chamas, avisos de chefe, porta selada ---------- */
@@ -8839,6 +8843,8 @@ function v32Update(dt){
   const p=G.p;if(!p||!G.map)return;
   if(G.tele){for(const q of G.tele){q.t+=dt;if(q.k!=='boom'&&q.t>=q.life&&!q.done){q.done=1;if(q.fn)q.fn(q)}}G.tele=G.tele.filter(q=>q.t<(q.k==='boom'?q.life:q.life+0.05)&&!(q.done&&q.k!=='boom'))}
   if(typeof fnxUpdate==='function')fnxUpdate(dt);
+  if(typeof v33Update==='function')v33Update(dt);
+  if(typeof mamUpdate==='function')mamUpdate(dt);
   if(G.dlg||G.menu||G.fadeDir||G.frozen||G.dead)return;
   const ps=psEnsure();
   if(ps.vt==null)ps.vt=0;ps.vt=Math.max(0,ps.vt-dt);
@@ -8851,10 +8857,11 @@ function v32Update(dt){
 }
 function v32Hud(){
   const m=G.map;if(!m)return;
+  if(typeof v33Hud==='function')v33Hud();
   if(G.id==='escaldante'||G.id==='vulcao'||G.id==='vulcaodg'||G.id==='cratera'){g.fillStyle='rgba(255,90,20,.05)';g.fillRect(0,0,240,160)}
   const b=G.mobs&&G.mobs.find(e=>CR[e.id]&&CR[e.id].boss&&!e.dead&&(e.ai==='chase'||e.bact));
   if(b){const F=ovFont();g.fillStyle='rgba(0,0,0,.6)';g.fillRect(40,6,160,12);g.fillStyle='#3a1208';g.fillRect(42,12,156,4);
-    g.fillStyle=b.rev?'#ffd060':'#ff5a1a';g.fillRect(42,12,Math.max(1,Math.round(156*b.hp/b.mhp)),4);ovText(CR[b.id].n+' (nv '+b.lv+')',120,9,'#ffe0b0',F)}
+    g.fillStyle=b.rev?'#ffd060':CR[b.id].ice?'#6ab8ff':'#ff5a1a';g.fillRect(42,12,Math.max(1,Math.round(156*b.hp/b.mhp)),4);ovText(CR[b.id].n+' (nv '+b.lv+')',120,9,'#ffe0b0',F)}
 }
 
 /* ===== v0.32 (parte 2): mapas da trilha do Fogo ===== */
@@ -9139,7 +9146,7 @@ function bossLine(e,ux,uy){e.ax=ux;e.ay=uy}
 function fnxShoot(e,ux,uy,n,spread,sp,atkK){
   const cx=e.px+8,cy=e.py+BY+BH/2,a0=Math.atan2(uy,ux);
   for(let i=0;i<n;i++){const a=n===1?a0:a0+(i/(n-1)-0.5)*spread;
-    G.eproj.push({x:cx+Math.cos(a)*10,y:cy+Math.sin(a)*10,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,d:0,max:TS*14,atk:e.atk*atkK,id:'fenix'})}
+    G.eproj.push({x:cx+Math.cos(a)*10,y:cy+Math.sin(a)*10,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,d:0,max:TS*14,atk:e.atk*atkK,id:e.id})}
   sfx('fogo');
 }
 function bossReset(e){
@@ -9148,6 +9155,7 @@ function bossReset(e){
   if(G.mobs)for(const m of G.mobs)if(m.adds)m.dead=true,m.deadT=9;
 }
 function bossAI(e,dt,tgs){
+  if(e.id!=='fenix'&&typeof bossAI2==='function')return bossAI2(e,dt,tgs);
   if(e.bs==null){e.bs='move';e.bt=0;e.bcd=2}
   e.immune=Math.max(0,(e.immune||0)-dt);e.stun=0;e.paral=0;e.bind=0;
   const cx=e.px+8,cy=e.py+BY+BH/2;
@@ -9198,12 +9206,12 @@ function bossAI(e,dt,tgs){
     }
   }
 }
-function bossSummon(e){
-  const rg=(e.lv||40)-20,n=2;let made=0;
+function bossSummon(e,sid,cnt){
+  const rg=(e.lv||40)-20,n=cnt||2;let made=0;
   for(let tries=0;tries<40&&made<n;tries++){
     const a=Math.random()*6.283,tx=Math.round((e.px+8)/TS+Math.cos(a)*4),ty=Math.round((e.py+BY+BH/2)/TS+Math.sin(a)*4);
     if(!inb(G.map,tx,ty)||SOLID.has(G.map.t[ty][tx])||G.map.t[ty][tx]===T.LV)continue;
-    const m=mkMob({id:'elecinza',lv:[rg,rg+2],x:tx,y:ty,r:5,i:900+made});m.noResp=1;m.adds=1;m.ai='chase';G.mobs.push(m);made++}
+    const m=mkMob({id:sid||'elecinza',lv:[rg,rg+2],x:tx,y:ty,r:5,i:900+made});m.noResp=1;m.adds=1;m.ai='chase';G.mobs.push(m);made++}
 }
 function bossRevive(e){
   const C=CR[e.id];if(!C||!C.revive||e.rev||e.proxy)return false;
@@ -9251,7 +9259,7 @@ function drawFenixG(c,x,y,fl,t){
 /* H1: rasante */
 function fnxH1(){
   if(!payCost(8)){setCd('fantasma',0,0.25);return true}
-  const d=gDir('none'),[cx,cy]=pcen();faceTo(d);
+  const d=gDir('dot'),[cx,cy]=pcen();faceTo(d);
   G.fnl={t:0,dx:d[0],dy:d[1],x:cx,y:cy,hit:new Set()};
   sfx('fogo');G.shake=Math.max(G.shake,0.12);setCd('fantasma',0,6);
   gxSend({k:'fbr',x:Math.round(cx),y:Math.round(cy),ux:d[0],uy:d[1],len:6*TS,l:0.45});
@@ -9277,6 +9285,373 @@ function fnxUpdate(dt){
   }
   if(w.t>=0.4)G.fnl=null;
 }
+
+/* ===== v0.33 (parte 1): trilha da Neve — tiles, inimigos, frio, nevasca, avalanche, buracos, amuleto, Mamute ===== */
+Object.assign(T,{SN:103,SR:104,SP:105,HO:106,IW:107,TN:108});
+SOLID.add(T.SR);SOLID.add(T.SP);SOLID.add(T.IW);SOLID.add(T.TN);
+VN[T.SN]=4;VN[T.SR]=3;VN[T.SP]=3;VN[T.HO]=3;VN[T.IW]=3;VN[T.TN]=1;
+PT[T.SN]=(g,hi,fr,v)=>{R_(g,'#e6f0f8',0,0,16,16);if(!hi)return;const r=rngf(v*7+211);
+  for(let i=0;i<7;i++)R_(g,'#ffffff',Math.floor(r()*14),Math.floor(r()*14),2,1);
+  for(let i=0;i<7;i++)R_(g,'#c6d8ea',Math.floor(r()*14),Math.floor(r()*14),2,1);
+  for(let i=0;i<3;i++)R_(g,'#a9c0d8',Math.floor(r()*15),Math.floor(r()*15),1,1)};
+PT[T.SR]=(g,hi,fr,v)=>{PT[T.SN](g,hi,0,v);g.fillStyle='rgba(30,50,80,.25)';g.fillRect(1,13,14,3);
+  R_(g,'#3a4a5e',2,5,12,9);R_(g,'#52657c',3,3,10,3);R_(g,'#52657c',2,6,12,7);R_(g,'#2a3646',2,12,12,2);R_(g,'#ffffff',3,3,8,2);R_(g,'#e6f0f8',2,5,4,1)};
+PT[T.SP]=(g,hi,fr,v)=>{PT[T.SN](g,hi,0,v);g.fillStyle='rgba(30,50,80,.25)';g.fillRect(3,13,10,3);
+  R_(g,'#4a3022',7,11,2,4);R_(g,'#1f4a3a',3,9,10,3);R_(g,'#1f4a3a',4,6,8,3);R_(g,'#1f4a3a',5,3,6,3);R_(g,'#2c6a52',6,1,4,3);
+  R_(g,'#ffffff',3,9,4,1);R_(g,'#ffffff',5,6,3,1);R_(g,'#ffffff',6,3,3,1);R_(g,'#e6f0f8',9,10,3,1)};
+PT[T.HO]=(g,hi,fr,v)=>{R_(g,'#060d1a',0,0,16,16);R_(g,'#0a1730',2,2,12,12);
+  R_(g,'#6a90b8',0,0,16,1);R_(g,'#4a6e98',0,0,1,16);R_(g,'#2a4468',15,0,1,16);R_(g,'#2a4468',0,15,16,1);
+  if(hi){const r=rngf(v*5+221);for(let i=0;i<4;i++)R_(g,'#17294a',2+Math.floor(r()*11),2+Math.floor(r()*11),2,1)}};
+PT[T.IW]=(g,hi,fr,v)=>{R_(g,'#4e86b0',0,0,16,16);R_(g,'#7fb8de',0,0,16,5);R_(g,'#bfe6f6',1,1,8,1);R_(g,'#2c5a82',0,12,16,4);
+  if(hi){const r=rngf(v*9+231);for(let i=0;i<3;i++)R_(g,'#d8f2ff',1+Math.floor(r()*13),6+Math.floor(r()*5),1,3)}};
+PT[T.TN]=(g,hi)=>{PT[T.SN](g,hi,0,1);g.fillStyle='rgba(30,50,80,.25)';g.fillRect(1,13,14,3);
+  R_(g,'#8a3a1a',1,12,14,2);R_(g,'#c8602a',2,8,12,5);R_(g,'#d87a3a',4,5,8,4);R_(g,'#e8924a',6,3,4,3);R_(g,'#ffffff',6,2,4,1);R_(g,'#3a1808',6,9,4,5);R_(g,'#1a0a04',7,10,2,4)};
+initTiles();
+
+/* ---------- inimigos ---------- */
+CR.urso={n:'Urso Polar',hp:70,atk:11,def:6,xp:70,coins:[24,38],col:{o:'#2a3446',a:'#f0f4fa',b:'#ffffff',c:'#b8c4d8',n:'#1a1a24',e:'#202030'},
+  art:['.oo...','oaaooo','oaaaaa','oaeeaa','oaaann','obbbba','.obbbb','oabbbb','oaaaab','oa.oab','ob.ob.','oo.oo.']};
+CR.esqcong={n:'Esqueleto Congelado',hp:52,atk:9,def:5,xp:60,coins:[20,34],col:{o:'#1c3050',a:'#dfeaf2',b:'#ffffff',c:'#9ab8d0',n:'#2a4a8a',e:'#4ad8ff'},
+  art:['..oooo','.oabba','.oeeab','.oaaab','..obbo','.occcc','oabcbb','o.bcbc','..bccb','.oabab','.oa.ob','.oo.oo']};
+CR.yeti={n:'Yeti',hp:150,atk:14,def:8,xp:150,coins:[60,90],col:{o:'#243050',a:'#d8e6f4',b:'#ffffff',c:'#8aa4c4',n:'#3a5a8a',e:'#ff5a4a'},
+  art:['..oooo','.oaaaa','oabeea','oaabbb','.oanna','oacaac','oabbac','oabbbc','oacbbc','.oabbc','.oab.c','.ooo.o']};
+CR.golegelo={n:'Golem de Gelo',hp:220,atk:16,def:14,xp:190,coins:[80,120],col:{o:'#102a44',a:'#5a9ac8',b:'#a8dcf4',c:'#2e6088',n:'#e8fbff',e:'#ffffff'},
+  art:['..oooo','.oabbb','.oaeea','.oabbb','oocccc','oabbbc','oabnbc','oabbbc','ooacca','.oabbc','.oabbo','.oooo.']};
+CR.lobalfa={n:'Lobo Alfa',hp:110,atk:12,def:5,xp:120,coins:[40,64],col:{o:'#1c2230',a:'#a8b4c8',b:'#e8eef8',c:'#5a6478',n:'#10101a',e:'#ff7a1a'},
+  art:['oo..o.','oaooao','oaaaaa','oaeeaa','oaaaaa','obbaaa','.obbbb','oabnnn','oabbbb','oabbbb','.obbo.','......']};
+CR.fgelo={n:'Fantasma de Gelo',hp:80,atk:11,def:3,xp:110,coins:[44,70],col:{o:'#1a3a6a',a:'#9ad8ff',b:'#e8f8ff',c:'#5aa0e0',n:'#0a1a3a',e:'#0a1a3a'},
+  art:['..oooo','.oabbb','oabbbb','oaeebb','oabbbb','oabnnb','oabbbb','oaabbb','.oabbb','.oc.ab','..o.c.','......']};
+CR.mamute={n:'Mamute Colossal',boss:1,ice:1,sc:3.6,resp:1800,ghost:'mamute',hp:520,atk:14,def:9,xp:1500,coins:[800,1100],col:{o:'#2a1c14',a:'#7a5a46',b:'#c8a888',c:'#4a3228',n:'#fff6e0',e:'#ffdf6a'},
+  art:['..oooo','.oaaaa','oaaaaa','oaeeaa','oaabba','onaabb','nn.cbb','n.oaab','n.oaaa','..oaaa','..ocac','..ooo.']};
+Object.assign(ANIMAL,{urso:1,yeti:1,lobalfa:1,mamute:1});
+Object.assign(SPD,{urso:2.2,esqcong:2.0,yeti:2.0,golegelo:1.0,lobalfa:3.1,fgelo:1.8,mamute:2.1});
+Object.assign(FOEFX,{urso:['slow',0.15,3],esqcong:['slow',0.25,3],yeti:['inc',0.25,3],golegelo:['inc',0.40,4],lobalfa:['inc',0.35,5],fgelo:['slow',0.30,4],mamute:['slow',0.50,3]});
+function isFoxId(id){return id==='raposa'||id==='raposaneve'||id==='salamandra'||id==='fgelo'}
+function isGolemId(id){return id==='golem'||id==='golemagma'||id==='golegelo'}
+
+/* ---------- amuleto antigelo ---------- */
+GEAR['Amuleto Antigelo']={t:'u',frost:1};
+Object.assign(SELL,{'Amuleto Antigelo':200});
+FORGE.itens.push({n:'Amuleto Antigelo',gear:1,mat:{'Gelo Compactado':20,'Minério de Cobalto':5},coins:150,d:'Amuleto: impede de congelar em qualquer lugar do jogo (Caverna Congelada, Caminho para a Montanha e Montanha da Neve).'});
+
+/* ---------- frio ---------- */
+const FROSTM={congelada:'cave',caminhomt:'cave',montanha:'mt'};
+function isFrostMap(){return !!FROSTM[G.id]}
+function hasAntiFreeze(){return !!(G.gear&&G.gear.amulet==='Amuleto Antigelo')}
+function nearFire(p,r){
+  const m=G.map;if(!m)return false;const cx=Math.floor((p.px+8)/TS),cy=Math.floor((p.py+BY+BH/2)/TS);
+  for(let y=cy-r;y<=cy+r;y++)for(let x=cx-r;x<=cx+r;x++)if(inb(m,x,y)&&m.t[y][x]===T.FG)return true;
+  return false;
+}
+function v33Frost(dt,mhp,mv){
+  const ps=G.ps,p=G.p,kind=FROSTM[G.id];
+  if(!kind||hasAntiFreeze()){G.fz=0;if(ps)ps.fzI=ps.fzW=ps.fzT=0;return}
+  let fz=G.fz||0;
+  if(nearFire(p,3)){fz=Math.max(0,fz-dt/1.0);ps.fzI=0;ps.fzW=0;ps.fzT=0;G.fz=fz;return}
+  if(kind==='cave'){
+    if(mv){ps.fzW+=dt;if(fz<=0)ps.fzI=0;if(ps.fzW>=1&&fz>0)fz=Math.max(0,fz-dt/0.3)}
+    else{ps.fzW=0;ps.fzI+=dt;if(ps.fzI>=6)fz=Math.min(1,fz+dt/5)}
+    G.fz=fz;
+    if(fz>=1&&!mv){ps.fzT-=dt;if(ps.fzT<=0){ps.fzT=1;psHurt(Math.max(2,Math.round(mhp*0.06)),'#8ad0ff',true)}}else ps.fzT=0;
+  }else{
+    /* montanha: parado congela rápido (3s), andando congela devagar; só o fogo (ou o amuleto) descongela */
+    if(mv){ps.fzW+=dt;ps.fzI=0;fz=Math.min(1,fz+dt/28)}
+    else{ps.fzW=0;ps.fzI+=dt;if(ps.fzI>=3)fz=Math.min(1,fz+dt/2.5)}
+    G.fz=fz;
+    if(fz>=1){ps.fzT-=dt;if(ps.fzT<=0){ps.fzT=1;psHurt(Math.max(2,Math.round(mhp*0.06)),'#8ad0ff',true)}}else ps.fzT=0;
+  }
+}
+
+/* ---------- clima: nevasca, avalanche, buracos ---------- */
+var V33={t:0,av:null,avT:8,storm:0,warned:0,safe:null,fall:0,cyc:0};
+const BLZ=30;
+function inBlizzard(){return G.id==='montanha'&&(V33.t%BLZ)>=21}
+function sheltered(){return nearFire(G.p,6)}
+function v33Update(dt){
+  const p=G.p;if(!p||!G.map)return;
+  /* avalanches em andamento (visual) */
+  if(V33.av){for(const a of V33.av)a.t+=dt;V33.av=V33.av.filter(a=>a.t<a.life);if(!V33.av.length)V33.av=null}
+  if(G.dlg||G.menu||G.fadeDir||G.frozen||G.dead)return;
+  /* buracos: caiu, volta ao último chão seguro */
+  if(G.id==='caminhomt'){
+    const tu=tileUnder();
+    if(tu===T.HO&&!(G.ghost>0)){
+      if(V33.safe){const mhp=plStats().mhp;psHurt(Math.max(3,Math.round(mhp*0.12)),'#8ad0ff',true);psTxt('Caiu!','#bfe6ff');
+        p.px=V33.safe.px;p.py=V33.safe.py;if(typeof setTile==='function')setTile(p);G.iv=null;sfx('hit')}
+    }else if(tu===T.SN){
+      const m=G.map,cx=Math.floor((p.px+8)/TS),cy=Math.floor((p.py+BY+BH/2)/TS);let ok=true;
+      for(let j=-1;j<=1&&ok;j++)for(let i=-1;i<=1;i++)if(inb(m,cx+i,cy+j)&&m.t[cy+j][cx+i]===T.HO){ok=false;break}
+      if(ok)V33.safe={px:p.px,py:p.py};
+    }
+  }
+  if(G.id!=='montanha'){V33.t=0;V33.avT=8;V33.warned=0;return}
+  V33.t+=dt;
+  const ph=V33.t%BLZ,cyc=Math.floor(V33.t/BLZ);
+  if(ph>=18&&ph<21&&V33.warned!==cyc+1&&!sheltered()){V33.warned=cyc+1;toastQ('A nevasca está chegando! Procure uma fogueira.')}
+  if(ph>=21&&!sheltered()){
+    const dir=cyc%2?1:-1,sp=24;
+    moveEnt(p,dir*sp*dt,Math.sin(V33.t*0.7)*5*dt,true);
+  }
+  /* avalanche: faixa vermelha avisa, depois a neve desce */
+  V33.avT-=dt;
+  if(V33.avT<=0){
+    V33.avT=10+Math.random()*7;
+    if(!sheltered()&&p.y>6&&p.y<G.map.h-8){
+      const [cx,cy]=pcen(),ax=cx+(Math.random()*2-1)*TS*5,y0=cy-TS*10,w=TS*1.5,len=TS*20;
+      G.tele=G.tele||[];
+      G.tele.push({k:'line',x:ax,y:y0,dx:0,dy:1,len,w,t:0,life:1.8,ice:0,fn:()=>{
+        V33.av=V33.av||[];V33.av.push({x:ax,y0,len,w,t:0,life:0.7});sfx('kill');
+        const [qx,qy]=pcen();
+        if(Math.abs(qx-ax)<w+4&&qy>y0&&qy<y0+len&&!G.dead){
+          psHurt(Math.max(4,Math.round(plStats().mhp*0.24)),'#d8ecff',true);psSlow(2.5);psTxt('Avalanche!','#e8fbff')}}});
+    }
+  }
+}
+function drawV33(cam){
+  if(!V33.av)return;
+  for(const a of V33.av){const k=a.t/a.life,sx=a.x-cam.x,sy=a.y0-cam.y+a.len*k*0.0;
+    g.fillStyle='rgba(235,245,255,'+(0.75*(1-k*0.5))+')';
+    const h=a.len*0.35,yy=a.y0+a.len*k*0.65-cam.y;
+    g.fillRect(sx-a.w,yy,a.w*2,h);g.fillStyle='rgba(255,255,255,.9)';g.fillRect(sx-a.w,yy+h-3,a.w*2,3)}
+}
+function v33Hud(){
+  const id=G.id;
+  if(id==='caminhomt'){g.fillStyle='rgba(120,190,255,.06)';g.fillRect(0,0,240,160)}
+  if(id==='montanha'||id==='cumemt'){g.fillStyle='rgba(150,200,255,.06)';g.fillRect(0,0,240,160)}
+  if(id==='montanha'){
+    const ph=V33.t%BLZ,cyc=Math.floor(V33.t/BLZ);
+    let k=0;if(ph>=21)k=Math.min(1,(ph-21)/1.5)*(ph>=28.5?Math.max(0,(30-ph)/1.5):1);else if(ph>=18)k=(ph-18)/3*0.25;
+    if(sheltered())k*=0.25;
+    if(k>0.01){
+      const gr=g.createRadialGradient(120,80,22,120,80,100);
+      gr.addColorStop(0,'rgba(232,242,252,'+(0.35*k)+')');gr.addColorStop(0.5,'rgba(232,242,252,'+(0.8*k)+')');gr.addColorStop(1,'rgba(240,248,255,'+(0.97*k)+')');
+      g.fillStyle=gr;g.fillRect(0,0,240,160);
+      const dir=cyc%2?1:-1;g.strokeStyle='rgba(255,255,255,'+(0.55*k)+')';g.lineWidth=1;g.beginPath();
+      for(let i=0;i<46;i++){const x=((i*53.7+V33.t*dir*170)%280+280)%280-20,y=(i*31.3+V33.t*40)%170-5;g.moveTo(x,y);g.lineTo(x+dir*7,y+1.5)}
+      g.stroke();
+    }
+  }
+}
+
+/* ---------- chefe: Mamute Colossal ---------- */
+function bossAI2(e,dt,tgs){if(e.id==='mamute')mamAI(e,dt,tgs);else if(typeof bossAI3==='function')bossAI3(e,dt,tgs)}
+function mamAI(e,dt,tgs){
+  if(e.bs==null){e.bs='move';e.bt=0;e.bcd=2}
+  e.immune=Math.max(0,(e.immune||0)-dt);e.stun=0;e.paral=0;e.bind=0;
+  const cx=e.px+8,cy=e.py+BY+BH/2;
+  let tg=null,bd=1e9;for(const t of tgs){const d=Math.hypot(t.cx-cx,t.cy-cy);if(d<bd){bd=d;tg=t}}
+  const hd=Math.hypot(cx-e.hc.x,cy-e.hc.y);
+  if(!e.bact){
+    if(tg&&bd<8*TS&&!G.fadeDir){e.bact=1;e.ai='chase';e.bs='move';e.bcd=1.8;e.bidle=0;sfx('bump');toastQ('O Mamute Colossal desperta!')}
+    return}
+  if(!tg||bd>20*TS||G.dead){e.bidle=(e.bidle||0)+dt;if(e.bidle>5){bossReset(e);e.ph2=0}return}
+  e.bidle=0;
+  if(!e.ph2&&e.hp<=e.mhp*0.5){e.ph2=1;e.bs='roar0';e.bt=1.2;e.immune=1.2;toastQ('O Mamute enfurece!');sfx('kill');G.shake=Math.max(G.shake||0,0.5);bossSummon(e,'lobalfa',2)}
+  const ux=(tg.cx-cx)/(bd||1),uy=(tg.cy-cy)/(bd||1),ph2=!!e.ph2,spd=SPD[e.id]*TS*(ph2?1.25:1),wk=ph2?1.5:1;
+  e.cd=Math.max(0,e.cd-dt);e.bcd=(e.bcd||0)-dt;e.bt=(e.bt||0)-dt;
+  const hitAll=(x,y,r,atk)=>v32Boom(x,y,r,atk,e.id);
+  if(e.bs==='roar0'){
+    if(!e.roared){e.roared=1;G.tele=G.tele||[];G.tele.push({k:'warn',ice:1,x:cx,y:cy,r:TS*8,t:0,life:1.0,fn:()=>{
+      if(e.dead||hasAntiFreeze())return;const [qx,qy]=pcen();if(Math.hypot(qx-cx,qy-cy)<TS*8){G.fz=Math.min(1,(G.fz||0)+0.75);psTxt('Gelando!','#bfe6ff')}}})}
+    if(e.bt<=0){e.roared=0;e.bs='move';e.bcd=1.2}return}
+  if(e.bs==='fan0'){e.ax=ux;e.ay=uy;if(e.bt<=0){fnxShoot(e,ux,uy,ph2?7:5,ph2?1.2:0.95,ph2?100:86,0.45);e.bs='move';e.bcd=ph2?1.7:2.6}return}
+  if(e.bs==='stomp0'){if(e.bt<=0){e.bs='move';e.bcd=ph2?1.6:2.4;sfx('kill');G.shake=Math.max(G.shake||0,0.35)}return}
+  if(e.bs==='dive0'){if(e.bt<=0){e.bs='dive1';e.bt=0.45;sfx('swing')}return}
+  if(e.bs==='dive1'){
+    const sp=e.dlen/0.45*dt;moveEnt(e,e.dux*sp,e.duy*sp,true);e.ax=e.dux;e.ay=e.duy;e.moving=true;
+    if(!e.dhit){const ccx=e.px+8,ccy=e.py+BY+BH/2;
+      for(const t of tgs){if(Math.hypot(t.cx-ccx,t.cy-ccy)<TS*2.1){e.dhit=1;if(t.self)damagePlayer({atk:e.atk*0.85,id:e.id});else if(t.ally)allyHurt(t.ally,e.atk*0.85);else if(typeof netDamage==='function')netDamage(t.pid,e.atk*0.85*foeMult(e.id));break}}}
+    if(e.bt<=0){e.bs='move';e.bcd=ph2?1.5:2.4}return}
+  const want=4.2*TS;let mv=false;
+  if(bd>want+TS)mv=mobMove(e,ux,uy,spd,dt);
+  else if(bd<want-TS*1.4)mv=mobMove(e,-ux,-uy,spd*0.5,dt);
+  else mv=mobMove(e,-uy*(e.sid%2?1:-1),ux*(e.sid%2?1:-1),spd*0.45,dt);
+  e.ax=ux;e.ay=uy;
+  if(bd<2.4*TS&&e.cd<=0){e.cd=1.3;hitAll(cx,cy,TS*2.4,e.atk*0.6);sfx('hit')}
+  if(e.bcd<=0){
+    const pool=ph2?['stomp','stomp','charge','spikes','spikes','fan','roar']:['stomp','charge','spikes','fan'];
+    const k=pool[Math.floor(Math.random()*pool.length)];
+    G.tele=G.tele||[];
+    if(k==='stomp'){
+      e.bs='stomp0';e.bt=0.9/wk;const R1=TS*3.6;
+      G.tele.push({k:'warn',ice:1,x:cx,y:cy,r:R1,t:0,life:0.9/wk,fn:q=>{if(!e.dead)hitAll(q.x,q.y,q.r,e.atk*0.8)}});
+      if(ph2)G.tele.push({k:'warn',ice:1,x:cx,y:cy,r:TS*6,t:0,life:1.3/wk,fn:q=>{if(!e.dead)hitAll(q.x,q.y,q.r,e.atk*0.7)}});
+      if(ph2)e.bt=1.3/wk;
+    }else if(k==='charge'){
+      const len=Math.min(11*TS,bd+TS*3);e.dux=ux;e.duy=uy;e.dlen=len;e.dhit=0;e.bs='dive0';e.bt=1.1/wk;
+      G.tele.push({k:'line',ice:1,x:cx,y:cy,dx:ux,dy:uy,len,w:TS*1.1,t:0,life:e.bt});
+    }else if(k==='spikes'){
+      const n=ph2?10:6;
+      for(let i=0;i<n;i++){const a=Math.random()*6.283,r=i===0?0:TS*(0.8+Math.random()*3.6);
+        const x=tg.cx+Math.cos(a)*r,y=tg.cy+Math.sin(a)*r;
+        G.tele.push({k:'warn',ice:1,x,y,r:TS*1.2,t:0,life:1.2+i*0.06,fn:q=>{if(!e.dead)hitAll(q.x,q.y,q.r,e.atk*0.6)}})}
+      sfx('fogo');e.bcd=ph2?1.7:2.7;
+    }else if(k==='fan'){e.bs='fan0';e.bt=0.6/wk}
+    else{e.bs='roar0';e.bt=1.2}
+  }
+}
+
+/* ---------- fantasma Mamute de Gelo (só dos chefes) ---------- */
+GHI.push('mamute');NEWKS.add('mamute');
+GHK.mamute={id:11,n:'Mamute de Gelo',rar:'m',base:2,cd1:5,boss:1,
+  d:'Um pequeno mamute feito de gelo e pelo, nascido da nevasca do Mamute Colossal. Só aparece para quem derrota o chefe da Montanha da Neve.',
+  abil:[{n:'Pisada glacial',s:'Pisada',lv:1,cost:8,d:'O mamute pisa à sua frente: onda de gelo (2 tiles de raio) que causa dano alto, empurra e deixa os inimigos lentos por 3s. A bolinha de mira escolhe a direção; a mira travada não funciona. Gasta 8 de estamina. Recarga de 5s.'},
+    {n:'Nevasca do Mamute',s:'Nevasca',lv:5,cd:30,cost:20,d:'Cria uma nevasca (raio de 2,8 tiles) no ponto da mira, a até 5 tiles, por 5s: ela machuca e deixa lentos os inimigos dentro. A mira travada não funciona. Gasta 20 de estamina. Recarga de 30s.'}]};
+Object.assign(GAIM,{mamute:['dot','dot']});
+function drawMamutG(c,x,y,fl,t){
+  fl=fl||1;const r=(col,a,b,w,h)=>{c.fillStyle=col;c.fillRect(x+(fl>0?a:-a-w),y+b,w,h)};
+  const bob=Math.sin(t*5)>0?0:1,tw=Math.sin(t*6)*1.5;
+  r('#4a3228',-9,3,3,5);r('#4a3228',-3,3,3,5);r('#4a3228',2,3,3,5);r('#4a3228',7,3,3,5);
+  r('#7a5a46',-10,-6+bob,20,10);r('#c8a888',-8,-5+bob,16,4);r('#9ad8ff',-6,-7+bob,12,2);r('#e8f8ff',-4,-8+bob,6,1);
+  r('#7a5a46',6,-9+bob,8,9);r('#c8a888',8,-8+bob,4,3);r('#fff',10,-6+bob,1,1);r('#101018',11,-6+bob,1,1);
+  r('#fff6e0',9,-1+bob,6,1);r('#fff6e0',14,-3+bob,1,3);
+  r('#7a5a46',13,-3+bob+tw,2,6);r('#4a3228',13,3+bob+tw,2,2);
+  r('#4a3228',-12,-4+bob,2,4);
+}
+function mamH1(){
+  if(!payCost(8)){setCd('fantasma',0,0.25);return true}
+  const d=gDir('dot'),[cx,cy]=pcen(),px=cx+d[0]*TS*2.2,py=cy+d[1]*TS*2.2;faceTo(d);
+  const atk=gAtk()*3.0;
+  mobsIn(px,py,2.2*TS,(m,dx,dy)=>{const [ux,uy]=unit(dx||0.01,dy);hitMob(m,atk,{sp:'fantasma'},{push:{vx:ux*(m.pvp?90:170),vy:uy*(m.pvp?90:170),t:0.22}});m.slow=Math.max(m.slow||0,3)});
+  bigBoom(px,py,2.2*TS);sfx('kill');G.shake=Math.max(G.shake||0,0.2);setCd('fantasma',0,5);
+  gxSend({k:'bex',x:Math.round(px),y:Math.round(py),R:Math.round(2.2*TS),l:0.45});
+  return true;
+}
+function mamH2(){
+  if(!payCost(20)){setCd('fantasma',1,0.25);return true}
+  const d=gDir('dot'),[cx,cy]=pcen();faceTo(d);
+  G.fnv={x:cx+d[0]*TS*5,y:cy+d[1]*TS*5,r:2.8*TS,t:0,life:5,tick:0};
+  sfx('fogo');setCd('fantasma',1,30);
+  return true;
+}
+Object.assign(NK,{mamute:[{tap:mamH1},{tap:mamH2}]});
+function mamUpdate(dt){
+  const z=G.fnv;if(!z)return;
+  if(G.dead){G.fnv=null;return}
+  z.t+=dt;z.tick-=dt;
+  if(z.tick<=0){z.tick=0.45;const atk=gAtk()*0.75;
+    mobsIn(z.x,z.y,z.r,(m)=>{hitMob(m,atk,{sp:'fantasma'},null);m.slow=Math.max(m.slow||0,1.2)})}
+  if(z.t>=z.life)G.fnv=null;
+}
+
+/* ===== v0.33 (parte 2): mapas da trilha da Neve ===== */
+(function(){
+  const GT=T.SN;
+  const clr=(m,cx,cy,r)=>{for(let y=cy-r;y<=cy+r;y++)for(let x=cx-r;x<=cx+r;x++)if(inb(m,x,y)&&x>0&&y>0&&x<m.w-1&&y<m.h-1)m.t[y][x]=GT};
+  const npcA=(m,n)=>{clr(m,n.x,n.y,0);for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const x=n.x+i,y=n.y+j;if(inb(m,x,y)&&[T.SR,T.SP].includes(m.t[y][x])&&x>0&&y>0&&x<m.w-1&&y<m.h-1)m.t[y][x]=GT}m.npcs.push(n)};
+  const sign=(m,x,y,lines)=>{clr(m,x,y,0);put(m,x,y,T.SG);m.talk[x+','+y]=lines};
+  const fire=(m,x,y,lines)=>{clr(m,x,y,2);put(m,x,y,T.FG);m.talk[x+','+y]={heal:true,lines:lines||['Você se aquece na fogueira. O frio passa.','PV restaurados!']}};
+  const pick=(m,rg,list,n,x0,x1,y0,y1,avoid,minD)=>{
+    const pool=list.filter(([x,y])=>x>=x0&&x<=x1&&y>=y0&&y<=y1&&m.t[y][x]===GT&&!avoid.some(a=>Math.hypot(a[0]-x,a[1]-y)<a[2]));
+    const out=[];for(let t=0;t<600&&out.length<n&&pool.length;t++){const c=pool[Math.floor(rg()*pool.length)];
+      if(out.some(o=>Math.hypot(o[0]-c[0],o[1]-c[1])<minD))continue;out.push(c);avoid.push([c[0],c[1],minD])}
+    return out};
+  const hut=(m,cx,cy,side,c)=>{clr(m,cx,cy,1);for(let y=cy-1;y<=cy+1;y++)for(let x=cx-1;x<=cx+1;x++)if(x!==cx||y!==cy)put(m,x,y,T.SR);
+    put(m,cx+side[0],cy+side[1],GT);put(m,cx,cy,T.CH);m.chests[cx+','+cy]=c};
+
+  /* ---------- Caminho para a Montanha ---------- */
+  function genCam(seed){
+    const W=64,H=34,m=mkMap('caminhomt','Caminho para a Montanha',W,H,GT,'caminhomt'),rg=rngf(seed);
+    m.combat=true;border(m,T.IW);
+    for(const y of [15,16])put(m,0,y,GT);for(const y of [16,17])put(m,63,y,GT);
+    const bands=[[17,19,[8,24]],[33,36,[15,27]],[49,51,[6,21]]];
+    const FIRES=[[8,17],[27,18],[43,12],[57,22]];
+    const farE=(x,y,d)=>[[2,15.5],[61,16.5]].every(e=>Math.hypot(e[0]-x,e[1]-y)>d)&&FIRES.every(c=>Math.hypot(c[0]-x,c[1]-y)>d-1);
+    scatter(m,seed+1,GT,T.SR,0.04,(x,y)=>farE(x,y,5));
+    scatter(m,seed+2,GT,T.SP,0.06,(x,y)=>farE(x,y,5));
+    for(const [a,b,br] of bands){
+      for(let y=1;y<H-1;y++)for(let x=a;x<=b;x++)put(m,x,y,T.HO);
+      for(const by of br){for(let x=a-1;x<=b+1;x++){put(m,x,by,x>=a&&x<=b?T.IC:GT);for(const yy of [by-1,by+1])if(x<a||x>b)put(m,x,yy,GT)}}}
+    for(const [x,y] of FIRES)fire(m,x,y);
+    npcA(m,{id:'bjorn',name:'Nômade Bjorn',x:29,y:18,dir:2,look:[2,0,4,6,3,1,2],wander:0,lines:['Este vento nunca para. Eu só descanso perto de fogueiras.','Dizem que o Amuleto Antigelo impede de congelar. O ferreiro da Vila Verdelume forja com 20 Gelo Compactado, 5 Minério de Cobalto e 150 pansas.','As pontes de gelo são escorregadias. Ande reto e não se esqueça: um passo errado e você cai!']});
+    sign(m,3,17,['Caminho para a Montanha.','Cuidado com os buracos: as pontes de gelo escorregam.','Quando parado, o frio da caverna ainda congela você. Procure as fogueiras.']);
+    sign(m,60,18,['Montanha da Neve, logo à frente.','Lá, a nevasca e as avalanches vêm em ciclos.']);
+    hut(m,10,6,[0,1],{coins:180});hut(m,40,28,[0,-1],{item:'Poção Grande',n:2});hut(m,56,8,[0,1],{coins:260});
+    m.spawn={x:2,y:15};m._rg=rg;return m;
+  }
+  let cam=null;
+  for(let seed=91;seed<500;seed++){
+    const m=genCam(seed),R=reachFrom(m,2,15);
+    if([[61,16],[8,16],[27,17],[43,13],[57,21],[29,19],[10,7],[40,27],[56,9]].every(([x,y])=>R.has(x,y))){cam=m;break}
+  }
+  if(!cam)throw new Error('caminhomt: sem semente válida');
+  {
+    const m=cam,rg=m._rg,R=reachFrom(m,2,15);
+    const avoid=[[2,15,9],[61,16,9],[8,17,7],[27,18,7],[43,12,7],[57,22,7]];
+    const segs=[[2,15,[['lobo',[18,20],3],['raposaneve',[18,20],2]]],[21,31,[['urso',[20,23],3],['esqcong',[19,22],3],['lobo',[19,21],2]]],
+      [38,47,[['urso',[22,24],3],['esqcong',[21,24],3],['raposaneve',[20,22],2]]],[52,61,[['urso',[23,24],2],['lobo',[22,24],2],['esqcong',[22,24],2]]]];
+    for(const [x0,x1,list] of segs)for(const [id,lv,n] of list){const pts=pick(m,rg,R.list,n,x0,x1,2,31,avoid,5);addMobs(m,id,lv,pts,id==='raposaneve'?5:4)}
+    delete m._rg;
+  }
+  cam.warps.push({x:0,y:15,to:'congelada',tx:44,ty:24,dir:2},{x:0,y:16,to:'congelada',tx:44,ty:25,dir:2},
+    {x:63,y:16,to:'montanha',tx:27,ty:62,dir:1},{x:63,y:17,to:'montanha',tx:28,ty:62,dir:1});
+
+  /* porta leste da Caverna Congelada */
+  {
+    const c=MAPS.congelada,fl=c.t[24][38];
+    for(const y of [24,25]){put(c,45,y,fl);put(c,46,y,fl);put(c,47,y,T.MN);c.warps.push({x:47,y,to:'caminhomt',tx:1,ty:y-9,dir:3})}
+  }
+
+  /* ---------- Montanha da Neve ---------- */
+  function genMon(seed){
+    const W=56,H=64,m=mkMap('montanha','Montanha da Neve',W,H,GT,'montanha'),rg=rngf(seed);
+    m.combat=true;border(m,T.IW);
+    for(const x of [27,28]){put(m,x,63,GT);put(m,x,0,GT)}
+    const walls=[[50,44,50],[36,5,11],[22,44,50],[8,5,11]];
+    const FIRES=[[28,43],[28,15]];
+    const farE=(x,y,d)=>[[27.5,62],[27.5,2]].every(e=>Math.hypot(e[0]-x,e[1]-y)>d)&&FIRES.every(c=>Math.hypot(c[0]-x,c[1]-y)>d);
+    const nearWall=y=>walls.some(w=>Math.abs(y-w[0]-0.5)<2.6);
+    scatter(m,seed+1,GT,T.SR,0.05,(x,y)=>farE(x,y,5)&&!nearWall(y));
+    scatter(m,seed+2,GT,T.SP,0.06,(x,y)=>farE(x,y,5)&&!nearWall(y));
+    for(const [wy,g0,g1] of walls)for(let x=1;x<W-1;x++)if(x<g0||x>g1){put(m,x,wy,T.IW);put(m,x,wy+1,T.IW)}else{put(m,x,wy,GT);put(m,x,wy+1,GT)}
+    for(const [x,y] of FIRES)fire(m,x,y);
+    for(const [x,y] of [[25,42],[31,42],[25,14],[31,14]]){clr(m,x,y,0);put(m,x,y,T.TN)}
+    npcA(m,{id:'rurik',name:'Montanhista Rurik',x:30,y:44,dir:2,look:[3,1,2,5,0,2,3],wander:0,lines:['Bem-vindo ao acampamento! Aqui o vento não chega e o frio não pega.','Na Montanha, quem fica parado congela em 3 segundos. Andando, congela devagar. Só o fogo descongela.','O Amuleto Antigelo resolve isso de vez. Nada de congelar, em lugar nenhum!']});
+    npcA(m,{id:'helga',name:'Alpinista Helga',x:30,y:16,dir:2,look:[1,2,5,4,4,0,1],wander:0,lines:['Mais acima fica o cume. Lá vive o Mamute Colossal.','Ele pisa com força, investe em linha reta e faz chover estacas de gelo. Quando enfurece, o rugido congela quem estiver perto.','Fuja das avalanches: a faixa vermelha no chão avisa antes de a neve descer.']});
+    sign(m,26,61,['Montanha da Neve.','A nevasca vem em ciclos: o vento empurra e a visão fecha. Abrigue-se perto das fogueiras!','Parado, o frio congela depressa. O Amuleto Antigelo impede.']);
+    hut(m,8,56,[1,0],{item:'Poção Grande',n:2});hut(m,48,29,[-1,0],{coins:420});hut(m,10,14,[1,0],{item:'Poção Grande',n:3});
+    m.spawn={x:27,y:62};m._rg=rg;return m;
+  }
+  let mon=null;
+  for(let seed=101;seed<600;seed++){
+    const m=genMon(seed),R=reachFrom(m,27,62);
+    if([[28,1],[27,1],[29,43],[28,44],[29,16],[9,56],[47,29],[11,14]].every(([x,y])=>R.has(x,y))){mon=m;break}
+  }
+  if(!mon)throw new Error('montanha: sem semente válida');
+  {
+    const m=mon,rg=m._rg,R=reachFrom(m,27,62);
+    const avoid=[[27,62,9],[28,2,8],[28,43,8],[28,15,8]];
+    const zones=[[52,62,[['lobalfa',[35,37],3],['urso',[35,38],3]]],[38,49,[['yeti',[38,41],3],['lobalfa',[38,41],3],['esqcong',[37,40],3]]],
+      [24,35,[['golegelo',[42,45],3],['yeti',[42,45],3],['fgelo',[41,44],3]]],[10,21,[['golegelo',[46,50],3],['fgelo',[46,50],3],['lobalfa',[45,48],3],['yeti',[46,50],3]]]];
+    for(const [y0,y1,list] of zones)for(const [id,lv,n] of list){const pts=pick(m,rg,R.list,n,3,52,y0,y1,avoid,5);addMobs(m,id,lv,pts,id==='fgelo'?5:4)}
+    delete m._rg;
+  }
+  mon.warps.push({x:27,y:63,to:'caminhomt',tx:62,ty:16,dir:2},{x:28,y:63,to:'caminhomt',tx:62,ty:17,dir:2},
+    {x:27,y:0,to:'cumemt',tx:15,ty:26,dir:1},{x:28,y:0,to:'cumemt',tx:16,ty:26,dir:1});
+
+  /* ---------- Cume (arena do Mamute) ---------- */
+  {
+    const W=32,H=28,c=mkMap('cumemt','Cume da Montanha',W,H,GT,'cumemt'),rg=rngf(551);
+    c.combat=true;border(c,T.IW);put(c,15,27,GT);put(c,16,27,GT);
+    for(const [x,y,r] of [[7,7,2.6],[24,7,2.6],[16,15,3.2],[6,19,2.4],[26,19,2.4],[16,4,2]])
+      for(let yy=Math.floor(y-r);yy<=y+r;yy++)for(let xx=Math.floor(x-r);xx<=x+r;xx++)if(inb(c,xx,yy)&&xx>0&&yy>0&&xx<W-1&&yy<H-1&&Math.hypot(xx-x,yy-y)<r*(0.75+0.3*rg()))c.t[yy][xx]=T.IC;
+    for(const [x,y] of [[3,3],[28,3],[3,24],[28,24],[10,22],[22,22]]){put(c,x,y,T.SR)}
+    addMobs(c,'mamute',[55,55],[[16,9]],7);
+    c.warps.push({x:15,y:27,to:'montanha',tx:27,ty:2,dir:0},{x:16,y:27,to:'montanha',tx:28,ty:2,dir:0});
+    c.spawn={x:15,y:26};
+  }
+
+  /* ---------- músicas e mapa-múndi ---------- */
+  Object.assign(TR,{
+    caminhomt:compose({seed:501,root:57,sc:'dor',bpm:80,lead:'triangle',lv:.1,bass:'half',bw:'triangle',bv:.13,arp:'slow',aw:'sine',av:.09,dr:'none',dv:0,rest:.45,echo:.5,ld:1.8,pa:[0,2,4,3,0,2,5,4],pb:[3,2,0,4,5,2,1,0]}),
+    montanha:compose({seed:509,root:55,sc:'hmin',bpm:92,lead:'sawtooth',lv:.06,bass:'oct',bw:'triangle',bv:.14,arp:'broken',aw:'sine',av:.07,dr:'march',dv:.6,rest:.4,echo:.55,ld:1.6,pa:[0,4,5,3,0,6,5,4],pb:[0,5,3,4,0,6,2,1]}),
+    cumemt:compose({seed:521,root:52,sc:'phr',bpm:124,lead:'sawtooth',lv:.08,bass:'oct',bw:'sawtooth',bv:.17,arp:'broken',aw:'square',av:.05,dr:'march',dv:1,rest:.2,echo:.3,ld:1,pa:[0,1,0,5,4,0,6,5],pb:[0,6,4,5,0,3,1,2]})});
+  for(const id of ['caminhomt','montanha','cumemt'])MUSIC_OF[id]=id;
+  for(const p of WM){
+    if(p.n==='Caminho para a Montanha')p.m=['caminhomt'];
+    else if(p.n==='Montanha da Neve')p.m=['montanha','cumemt'];
+  }
+})();
 
 </script>
 </body></html>
