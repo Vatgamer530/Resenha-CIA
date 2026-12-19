@@ -1398,8 +1398,8 @@ const GEAR={
 const QN=['Ruim','Normal','Boa','Excelente','Perfeita'],QM=[0.9,1,1.08,1.16,1.25];
 /* cópias forjadas: G.flags.fg[nome]=[[qualidade,minério,quantidade],...]; a melhor qualidade vale para o equipamento */
 const fgList=n=>(G.flags&&G.flags.fg&&G.flags.fg[n])||[];
-function fgBest(n){const l=fgList(n);if(l.length)G.flags['gq:'+n]=Math.max(...l.map(r=>r[0]));else delete G.flags['gq:'+n]}
-function fgAdd(n,q,ore,cnt,ore2,cnt2){G.flags.fg=G.flags.fg||{};(G.flags.fg[n]=G.flags.fg[n]||[]).push(ore2?[q,ore,cnt,ore2,cnt2]:[q,ore,cnt]);fgBest(n)}
+function fgBest(n){const l=fgList(n);if(l.length){const k=GEAR[n]&&GEAR[n].t==='w'?'atk':'def';let b=l[0];for(const r of l)if(QM[r[0]]*fgFac(n,r,k)>QM[b[0]]*fgFac(n,b,k))b=r;G.flags['gq:'+n]=b[0]}else delete G.flags['gq:'+n]}
+function fgAdd(n,q,ore,cnt,ore2,cnt2){G.flags.fg=G.flags.fg||{};(G.flags.fg[n]=G.flags.fg[n]||[]).push([q,ore,cnt,ore2||null,ore2?cnt2:0,'v1']);fgBest(n)}
 const fgPrice=r=>Math.max(1,Math.round((r[2]*(SELL[r[1]]||5)+(r[4]||0)*(SELL[r[3]]||5))*1.3*QM[r[0]]));
 /* cópia mais barata de uma peça: é a que o comerciante compra */
 function sellCopy(n){
@@ -1412,6 +1412,41 @@ function sellCopy(n){
 }
 const gq=n=>{const v=G.flags&&G.flags['gq:'+n];return v==null?1:v};
 const gqm=n=>QM[gq(n)]||1;
+/* ===== v1.1: atributos da peça forjada = soma, por minério, de (quantidade × valor do minério) =====
+   Ordem dos minérios: Basalto, Cobalto, Cobre, Pirita, Ferro, Ouro, Obsidiana, Tungstênio, Platina, Gelo, Magma, Golem.
+   dmg = dano por minério (espada); def = defesa por minério (peitoral). Cada peça aplica o seu fator (ver fgMult). */
+const FSETS={
+  A:{n:'A · Equilibrada',dmg:[.12,.13,.13,.17,.20,.23,.27,.30,.37,.11,.25,.33],def:[.08,.10,.12,.16,.20,.22,.26,.32,.40,.07,.24,.36]},
+  B:{n:'B · Forte (×1,5)',dmg:[.18,.19,.20,.25,.30,.35,.40,.45,.55,.16,.38,.50],def:[.12,.15,.18,.24,.30,.33,.39,.48,.60,.10,.36,.54]},
+  C:{n:'C · Raros valem mais',dmg:[.08,.10,.12,.16,.20,.30,.40,.52,.75,.06,.34,.62],def:[.05,.08,.12,.16,.20,.28,.38,.50,.70,.04,.32,.60]}};
+const fgSet=()=>FSETS[(G.flags&&G.flags.fset)||'A']||FSETS.A;
+const oreIdx=it=>{for(let i=0;i<ORES.length;i++)if(ORES[i].it===it)return i;return -1};
+/* fator de cada peça sobre a soma: peitoral 1, capacete 0,5, botas 0,4; luvas (defesa) 0,5 × dk; espada 1, outras armas = ak; punhos = fk */
+function fgMult(n,k){
+  const x=GEAR[n];if(!x)return 0;
+  if(k==='atk')return x.wf&&WFD[x.wf]?WFD[x.wf].ak:1;
+  if(k==='fist')return x.gf&&WFD[x.gf]?WFD[x.gf].fk:1;
+  if(x.t==='h')return 0.5;if(x.t==='b')return 0.4;
+  if(x.t==='l')return 0.5*(x.gf&&WFD[x.gf]?WFD[x.gf].dk:1);
+  return 1;
+}
+/* valor absoluto de um registro de forja (antes da qualidade); registros antigos (sem 'v1') não usam este cálculo */
+function fgRaw(n,r,k){
+  const S=fgSet(),tb=k==='def'?S.def:S.dmg;let s=0;
+  for(const [o,c] of [[r[1],r[2]],[r[3],r[4]]]){if(!o||!c)continue;const i=oreIdx(o);if(i>=0)s+=c*(tb[i]||0)}
+  return s*fgMult(n,k);
+}
+function fgFac(n,r,k){
+  if(!r||r[5]!=='v1')return 1;const x=GEAR[n];const b=x&&x[k];if(!(b>0))return 1;
+  return fgRaw(n,r,k)/b;
+}
+/* fator total (qualidade × minérios) para o atributo k: 'atk' | 'def' | 'fist' */
+function gqs(n,k){
+  const rs=fgList(n);if(!rs.length)return QM[gq(n)]||1;
+  let best=0;for(const r of rs){const v=(QM[r[0]]||1)*fgFac(n,r,k);if(v>best)best=v}
+  return best||1;
+}
+const gstat=(n,k)=>{const x=GEAR[n];return x?(x[k]||0)*gqs(n,k):0};
 const SLOTK={w:'weapon',a:'armor',h:'helmet',b:'boots',l:'gloves',u:'amulet'};
 const SLOTN={w:'Arma',a:'Peitoral',h:'Capacete',b:'Botas',l:'Luvas',u:'Amuleto'};
 const ITEMDESC={'Chinelo Gigante':'Equipe para voar sobre um chinelo gigante, muito rápido (mais devagar na água). Só quem conhece a magia do Ar usa. Qualquer botão faz você descer.','Minério de Cobalto':'Minério azul.','Minério de Cobre':'Minério alaranjado.','Minério de Ferro':'Minério de ferro. Usado na forja.','Minério de Ouro':'Minério dourado.','Minério de Tungstênio':'Minério cinza-prateado, muito duro.','Minério de Platina':'O minério mais raro.','Basalto':'Rocha escura.','Pirita':'O ouro dos tolos.','Obsidiana':'Vidro vulcânico.','Picareta de Madeira':'Ferramenta de mineração. Dentro da mina o botão de Dash vira Picaretar. Quebra rochedos até o nível Pirita.','Pacote':'Um pacote lacrado do Homem de Preto. Entregue ao amigo dele na Trilha da Floresta.','Energético Sabor Energético':'Entregue ao Homem de Preto na Vila Koriki.','Chave do Celeiro':'Abre o celeiro do Nico, nos Campos Dourados.','Punhado de Borracha':'Material. Usado para forjar o Chinelo Gigante.','Crucifixo':'Amuleto: +1,5% de vida a mais a cada 5s sem dano e +18% de dano contra monstros que não são animais.','Poção':'Recupera 20 PV.','Tônico':'Recupera 40 PV.','Mapa':'Mostra o mundo desenhado. Lugares que você já visitou mostram o nome; os outros aparecem como ???.'};
@@ -1477,7 +1512,7 @@ const curSel=()=>G.gear.sel|0;
 const curGolpe=()=>slotGolpe(curSel());
 /* nível dos golpes e magias: sobe com XP de habilidade (mais fraco que o XP do personagem) */
 const SXT=[25,70,140,240,380,560,780,1050,1400,1820,2310,2870,3510,4230,5030,5920,6900,7980,9160];/* nível máximo dos golpes: 20 */
-const LVMAX=50,STMAX=200,SKMAX=SXT.length+1;
+const LVMAX=200,STMAX=200,SKMAX=SXT.length+1;
 /* cada arma e as luvas têm a sua própria barra de nível */
 const skKey=k=>k==='arma'?(G.gear.weapon?'arma:'+G.gear.weapon:'arma'):k==='punhos'?(G.gear.gloves?'punhos:'+G.gear.gloves:'punhos'):k==='fantasma'?(G.flags.gk?'fantasma:'+G.flags.gk:'fantasma'):k;
 const skName=k=>k==='arma'?(G.gear.weapon||'Arma'):k==='punhos'?(G.gear.gloves||'Punhos'):GOLPES[k].eq||GOLPES[k].n;
@@ -1510,13 +1545,13 @@ function equipMagic(e){
 /* ataque base de cada golpe (sem bônus) */
 function atkBase(g){
   if(g==='fantasma'){const k=GHK[G.flags.gk];return k?k.base:0}
-  if(g==='arma'){const w=GEAR[G.gear.weapon];return w?w.atk*gqm(G.gear.weapon):0}
+  if(g==='arma'){const w=GEAR[G.gear.weapon];return w?w.atk*gqs(G.gear.weapon,'atk'):0}
   if(g==='fogo')return 7;
   if(g==='terra')return 3;
   if(g==='alquimia')return 3;
   if(g==='ar')return 3;
   if(g==='agua')return 0.3;
-  const gl=GEAR[G.gear.gloves];return 2+(gl?(gl.fist||0)*gqm(G.gear.gloves):0);
+  const gl=GEAR[G.gear.gloves];return 2+(gl?(gl.fist||0)*gqs(G.gear.gloves,'fist'):0);
 }
 const stP=k=>(G.pl.st&&G.pl.st[k])||0;
 const statOf=g=>g==='fantasma'?'fantasma':g==='punhos'?'punho':g==='arma'?'arma':g==='alquimia'?'alq':'magia';
@@ -1532,7 +1567,7 @@ const fmtN=x=>{const r=Math.round(x*10)/10;return(Number.isInteger(r)?String(r):
 const stamMax=()=>G.field?100:Math.round((50+5*stP('estam'))*(1+psv('estam')));/* no campo de futebol todos têm a mesma estamina */
 function plStats(){
   const lv=G.pl.lv,gr=G.gear;
-  let def=0.1*stP('def');for(const k of ['armor','helmet','boots','gloves','amulet']){const x=GEAR[gr[k]];if(x)def+=(x.def||0)*gqm(gr[k])}def*=(1+psv('def'));
+  let def=0.1*stP('def');for(const k of ['armor','helmet','boots','gloves','amulet']){const x=GEAR[gr[k]];if(x)def+=(x.def||0)*gqs(gr[k],'def')}def*=(1+psv('def'));
   const atkS=[0,1,2].map(i=>{const g=slotGolpe(i);return g?atkFor(g):0});
   return{mhp:Math.round(vidaMax(stP('vida'))*(1+psv('vida'))),atkS,atk:Math.max(...atkS),def,need:lv>=LVMAX?1:24+16*lv};
 }
@@ -5058,7 +5093,7 @@ const SCR={
         mi('Opções',()=>UI.go('options'),'tb'),
         mi('Créditos',()=>UI.go('credits'),'tb'),
         mi('Sair',()=>UI.go('exit'),'tb')),
-      h('div',{class:'foot'},'Versão 1.0.1'));
+      h('div',{class:'foot'},'Versão 1.1'));
     return w;
   },
   slots({mode}){
@@ -5190,6 +5225,7 @@ const SCR={
     G.spec?mi('Parar de assistir',()=>{UI.clear();endSpec()},'danger'):null,
     G.duel&&G.duel.on&&G.duel.me?mi('Desistir do duelo',()=>choose('Desistir do duelo?',['Sim, desistir','Não'],i=>{if(i===0){UI.clear();forfeitDuel()}else UI.back()}),'danger'):null,
     mi('Inventário',()=>UI.go('inv')),mi('Opções',()=>UI.go('options')),
+    typeof canReturnRest==='function'&&canReturnRest()?mi('Voltar ao ponto de descanso',()=>{UI.clear();startReturnRest()}):null,
     mi('Salvar e Sair',()=>toTitle(),'danger')))},
   bag(){
     const it=Object.keys(G.items).filter(k=>G.items[k]>0);
@@ -5336,8 +5372,9 @@ const gearDesc=n=>{const x=GEAR[n];
   if(x.vsNA)return'Vida +'+String(x.regen).replace('.',',')+'% a mais a cada 5s sem dano; +'+x.vsNA+'% de dano contra monstros que não são animais';
   if(x.magiaDmg)return'+'+x.magiaDmg+'% de dano de magia e alquimia; recarga da alquimia −'+x.alqCd+'%';
   if(x.spd)return'+'+x.spd+'% de velocidade ao andar e correr; estamina sobe '+x.sta+'% mais rápido';
-  const q=G.flags&&G.flags['gq:'+n]!=null&&x.t!=='u',m=q?gqm(n):1,ql=q?' · Qualidade '+QN[gq(n)]:'';
-  return(x.wf||x.gf?(WFD[x.wf||x.gf].nm)+' · ':'')+(x.t==='w'?'+'+fmtN(x.atk*m)+' ataque':'+'+fmtN(x.def*m)+' defesa'+(x.fist?', +'+fmtN(x.fist*m)+' nos punhos':''))+ql};
+  const q=G.flags&&G.flags['gq:'+n]!=null&&x.t!=='u',ql=q?' · Qualidade '+QN[gq(n)]:'';
+  const sv=k=>q?gstat(n,k):x[k];
+  return(x.wf||x.gf?(WFD[x.wf||x.gf].nm)+' · ':'')+(x.t==='w'?'+'+fmtN(sv('atk'))+' ataque':'+'+fmtN(sv('def'))+' defesa'+(x.fist?', +'+fmtN(sv('fist'))+' nos punhos':''))+ql};
 
 /* ---- ícones em pixels (16x16) ---- */
 const MAT=[['Madeira','#d9a566','#8a5a2b'],['Basalto','#9aa3c0','#3e4252'],['Cobalto','#7aa8f5','#1f48a8'],['Pirita','#f6e070','#a8861c'],['Ouro','#ffd84a','#b8800c'],['Obsidiana','#8a62e0','#1a1030'],['Platina','#e4f6fa','#5aa8b8'],['Cobre','#e8a070','#9a5a2a'],['Tungstênio','#cdd6e6','#4a5468'],['Ferro','#dfe5f2','#7b88a8'],['Graveto','#b88a55','#6b4a28'],['Pano','#ece4cc','#a89c78'],['Enferrujada','#c9884a','#7a4a22'],['Couro','#b97a40','#6e4420'],['Malha','#b4bdcf','#6c7890']];
@@ -5741,7 +5778,10 @@ SCR.forge=(p)=>{
       h('p',{class:'hint'},tab===2?'Escolha até 2 minérios (no máximo 30 de cada). Quanto mais minério, maior a chance de sair uma arma mais forte. O resultado é uma surpresa: pode sair Espada, Machado de dois lados, Marreta, Adagas, Manopla Simples ou Super Manoplas. Depois é só forjar!':'Escolha até 2 minérios (no máximo 30 de cada). Quanto mais minério, maior a chance de sair um peitoral. Depois é só forjar!'),
       h('div',{class:'row'},h('span',{class:'shopi'},mkIcon(tab===2?'w':'a',tab===2?'Machado de Ferro':'Armadura de Ferro','big'),h('span',null,tab===2?'Forja de armas':'Forja de armaduras',h('span',{class:'sub2'},tab===2?'Espada · Machado · Marreta · Adagas · Manoplas':'Capacete · Peitoral · Botas'),h('span',{class:'sub2',style:'color:'+(can?'#8cf08c':'#ff9a8a')},'Minérios: '+tot+(can?'':' (mínimo '+K.min+')')))),
         h('button',{class:'seg',style:'min-width:86px',...F(),disabled:!can,onclick:()=>{auInit();sfx('ok');UI.go('forgeSel',{kind:tab===2?'w':'a'})}},can?'Escolher':'Faltam '+(K.min-tot))),
-      ores.length?h('p',{class:'hint'},'Você tem: '+ores.map(x=>x[1]+' '+x[0].it).join(' · ')):null);
+      ores.length?h('p',{class:'hint'},'Você tem: '+ores.map(x=>x[1]+' '+x[0].it).join(' · ')):null,
+      h('p',{class:'hint'},'Atributos: cada minério soma ao atributo da peça (quantidade × valor do minério). Escolha uma tabela de números para testar:'),
+      h('div',{class:'row',style:'gap:6px'},Object.keys(FSETS).map(k=>h('button',{class:'seg'+((G.flags.fset||'A')===k?' on':''),...F(),style:'flex:1 1 0;min-width:0;font-size:.8em',onclick:()=>{auInit();sfx('ok');G.flags.fset=k;autoSave(true);UI.refresh()}},'Tabela '+k))),
+      h('p',{class:'hint'},fgSet().n+' — '+(tab===2?'dano':'defesa')+' por minério: '+ORES.map((o,i)=>o.n+' '+String(fgSet()[tab===2?'dmg':'def'][i]).replace('.',',')).join(' · ')+'.'));
   }
   return wrap(panel('Forja',h('p',null,'Suas pansas: '+G.coins),tabs,body,backBtn()));
 };
@@ -5811,6 +5851,13 @@ function fgRoll(kind,ms){
   r=Math.random();acc=0;let o=c.ores[c.ores.length-1].o;for(const x of c.ores){acc+=x.p;if(r<acc){o=x.o;break}}
   return pt.pre+o.n;
 }
+/* prévia dos atributos: soma (quantidade × valor do minério) e o fator de cada peça */
+function fgPreview(kind,ms){
+  const S=fgSet(),tb=kind==='a'?S.def:S.dmg;let s=0;for(const m of ms)s+=m.q*(tb[m.i]||0);
+  const f=x=>String(Math.round(x*100)/100).replace('.',',');
+  if(kind==='a')return 'Peitoral +'+f(s)+' defesa · Capacete +'+f(s*0.5)+' · Botas +'+f(s*0.4)+'.';
+  return 'Espada +'+f(s)+' ataque · Machado +'+f(s*WFD.machado.ak)+' · Marreta +'+f(s*WFD.marreta.ak)+' · Adagas +'+f(s*WFD.adagas.ak)+' · Manopla +'+f(s*WFD.manopla.fk)+' nos punhos · Super Manoplas +'+f(s*WFD.super.fk)+' nos punhos.';
+}
 const fgCost=(kind,ms)=>Math.round(ms.reduce((a,m)=>a+m.q*ARMCOIN[m.i],0)*FK[kind].coin);
 /* seleção de minérios da forja: o estado fica em pp (o mesmo objeto da pilha), assim volta intacto depois da tela de escolha */
 const fgHv=i=>i<0?0:(G.items[ORES[i].it]||0);
@@ -5851,6 +5898,7 @@ SCR.forgeSel=(pp)=>{
     h('p',{style:'text-align:center;font-weight:bold'},'Total: '+ch.Q+' minérios'+(ch.Q<K.min?' (faltam '+(K.min-ch.Q)+')':'')),
     Object.keys(grp).length>1?h('p',{class:'hint'},'Divisão do material: '+Object.keys(grp).map(i=>Math.round(grp[i]/ch.Q*100)+'% '+ORES[i].n).join(' · ')+' (quanto mais de um minério, mais chance de sair dele).'):null,
     h('p',{class:'hint'},'Chance de sair:'),
+    h('p',{class:'hint'},'Valor de cada peça com este material (antes da qualidade): '+fgPreview(t.kind,ms)),
     ch.parts.map(x=>h('div',{style:'margin:6px 0'},h('div',{style:'display:flex;justify-content:space-between'},h('span',null,x.pt.l),h('b',null,Math.round(x.p*100)+'%')),
       h('div',{style:'height:10px;background:#cfd6ea;border-radius:5px;overflow:hidden'},h('div',{style:'height:100%;width:'+Math.round(x.p*100)+'%;background:#e8883a'})))),
     h('p',{class:'hint',style:'color:'+(G.coins>=coins?'#2f8f3f':'#c0392b')},'Custo: '+coins+' pansas (você tem '+G.coins+')'),
@@ -5976,11 +6024,14 @@ SCR.forgeFx=(pp)=>{
       G.coins-=r.coins;if(GEAR[r.n])G.gear.owned.push(r.n);{const ml=r.ml||Object.keys(r.mat).map(k=>[k,r.mat[k]]);fgAdd(r.n,p.q,ml[0]&&ml[0][0],ml[0]&&ml[0][1],ml[1]&&ml[1][0],ml[1]&&ml[1][1])}sfx(p.q>=3?'learn':'item');autoSave(true);hpHud();
     }
   }
-  const x=GEAR[r.n],val=isW?fmtN(x.atk*QM[p.q])+' de ataque':fmtN(x.def*QM[p.q])+' de defesa'+(x.fist?' e +'+fmtN(x.fist*QM[p.q])+' nos punhos':'');
+  const x=GEAR[r.n],rec=p.ok&&fgList(r.n).length?fgList(r.n)[fgList(r.n).length-1]:null,fa=k=>rec?QM[p.q]*fgFac(r.n,rec,k):QM[p.q];
+  const val=isW?fmtN(x.atk*fa('atk'))+' de ataque':fmtN(x.def*fa('def'))+' de defesa'+(x.fist?' e +'+fmtN(x.fist*fa('fist'))+' nos punhos':'');
+  const brk=rec&&rec[5]==='v1'?[[rec[1],rec[2]],[rec[3],rec[4]]].filter(a=>a[0]&&a[1]).map(a=>a[1]+' '+a[0].replace('Minério de ','')).join(' + '):'';
   const pc=v=>Math.round((v||0)*100)+'%';
   return wrap(panel(p.ok?'Forja concluída!':'Não foi possível forjar',
     p.ok?h('p',{style:'font-size:1.15em;color:#b8770a;font-weight:bold'},r.n+' · Qualidade '+QN[p.q]):h('p',null,'Faltaram materiais ou pansas.'),
-    p.ok?h('p',null,'+'+val+(QM[p.q]>1?' (+'+Math.round((QM[p.q]-1)*100)+'%)':QM[p.q]<1?' (−'+Math.round((1-QM[p.q])*100)+'%)':'')):null,
+    p.ok?h('p',null,'+'+val+(QM[p.q]>1?' (qualidade +'+Math.round((QM[p.q]-1)*100)+'%)':QM[p.q]<1?' (qualidade −'+Math.round((1-QM[p.q])*100)+'%)':'')):null,
+    p.ok&&brk?h('p',{class:'hint'},'Feita com '+brk+'. Cada minério soma ao atributo da peça.'):null,
     h('p',{class:'hint'},'Fundir '+pc(sc.melt)+' · Martelar '+pc(sc.hammer)+' · Resfriar '+pc(sc.quench)),
     p.ok&&!isW?h('p',{class:'hint'},gt0==='l'?'Equipe no Inventário (Luvas).':'Equipe no Inventário para ver a armadura no personagem.'):null,p.ok&&isW&&GEAR[r.n].wf?h('p',{class:'hint'},WPN[GEAR[r.n].wf][0]+': veja as habilidades em Golpes.'):null,
     backBtn('Voltar à forja')));
@@ -6324,6 +6375,13 @@ function drawMeiri(gc,x,y,t){
 
 /* ---------- Notícias ---------- */
 const NEWS=[
+ {v:'1.1',d:'19/12/2026 às 14:50',t:'Nível 200, forja por minério, Hacker da praia e botão de voltar ao descanso',l:[
+  'Nível máximo agora é 200 (a vida, o dano e os pontos de status continuam crescendo a cada nível).',
+  'Forja: os atributos da peça agora vêm da soma dos minérios. Cada minério vale um número, e a peça soma quantidade × valor. Exemplo: 20 Minérios de Ferro (0,2 de defesa cada) dão 4 de defesa num peitoral. Capacete vale metade e botas 40%; as armas e manoplas mantêm o jeito de cada uma. A qualidade da forja ainda multiplica no final.',
+  'Na aba Armas ou Armaduras da forja há 3 tabelas de números (A, B e C) para você testar qual prefere. A tela de escolher minérios mostra o valor de cada peça antes de forjar. Peças forjadas antes da v1.1 continuam como estavam.',
+  'Hacker escondido na Praia da Lagoa (no canto nordeste, atrás das pedras): por 1110 pansas + 8 Minérios de Platina (ou 14 de Tungstênio) ele reinicia os seus status e devolve todos os pontos.',
+  'Novo botão no menu de pausa: Voltar ao ponto de descanso. O menu fecha e uma contagem de 3s começa (o jogo não pausa); depois você aparece no seu ponto de descanso.'
+ ]},
  {v:'1.0.1',d:'19/12/2026 às 11:10',t:'Versão 1.0.1: amuletos novos, hotéis com ponto de descanso e amuletos não vendáveis',l:[
   'Amuletos não podem mais ser vendidos.',
   'Ponto de Descanso: em Verdelume (Hotel), Koriki (hotel novo, no canto sudoeste) e Vila do Vulcão (Taverna Brasa Viva) há um(a) atendente. Fale com ele(a) e escolha se ali será o seu ponto de descanso: ao desmaiar, você volta para esse hotel (sem escolha, volta para a sua casa).',
@@ -10533,6 +10591,68 @@ if(!desert)throw new Error('deserto: sem semente válida');
   /* placas */
   {const t=MAPS.town;t.talk['14,10']=['Vila Verdelume','Casa à esquerda: seu lar. Casa verde: Loja do Zé. Casa azul: Dona Lia. Ferreiro: a leste da praça.','Hotel: a casa de hóspedes, no canto sudeste. Lá você escolhe o seu ponto de descanso.']}
   {const v=MAPS.vulcaovila;v.talk['17,17']=['Vila do Vulcão.','Forja avançada, loja e pousada. Ao norte, a subida do Vulcão.','A Taverna Brasa Viva também é hotel: escolha lá o seu ponto de descanso.']}
+})();
+
+/* ===== v1.1: hacker da praia (reinicia status) e volta ao ponto de descanso ===== */
+(function(){
+  /* ---------- Hacker escondido no canto nordeste da Praia da Lagoa ---------- */
+  {
+    const bc=MAPS.beach;
+    for(const y of [1,2,3])put(bc,33,y,T.RK);
+    bc.npcs.push({id:'hacker',name:'Hacker',x:34,y:1,dir:0,look:[1,3,0,6,2,2,3],wander:0,act:'hacker',lines:['...']});
+  }
+  const stKeys=()=>Object.keys(G.pl.st||{});
+  const spent=()=>stKeys().reduce((a,k)=>a+(G.pl.st[k]||0),0);
+  const have=it=>G.items[it]||0;
+  const take=(n,c)=>{G.items[n]=(G.items[n]||0)-c;if(G.items[n]<=0)delete G.items[n]};
+  const COST=1110,OPT=[['Minério de Platina',8,'Platina'],['Minério de Tungstênio',14,'Tungstênio']];
+  function hackerTalk(n){
+    const sp=spent();
+    if(sp<=0){say(['Psiu! Você me achou... impressionante.','Mas o seu registro está limpo: você não gastou nenhum ponto de status.','Volte quando tiver gasto alguns.'],n.name);return}
+    say(['Psiu! Fale baixo, {n}.','Eu invadi o sistema deste mundo e vi o seu registro: '+sp+' pontos de status gastos.','Posso reiniciar tudo e devolver TODOS os pontos para você distribuir de novo.','O preço: '+COST+' pansas e 8 Minérios de Platina... ou '+COST+' pansas e 14 Minérios de Tungstênio.'],n.name,()=>
+      choose('Reiniciar os status?',['8 Platina + '+COST+' pansas','14 Tungstênio + '+COST+' pansas','Agora não'],i=>{
+        if(i>1){say(['Entendo. Eu nunca estive aqui.'],n.name);return}
+        const [it,q,nm]=OPT[i];
+        if(G.coins<COST||have(it)<q){say(['Você não tem o suficiente.','Precisa de '+COST+' pansas e '+q+' Minérios de '+nm+'. (Você tem '+G.coins+' pansas e '+have(it)+' de '+nm+')'],n.name);return}
+        take(it,q);G.coins-=COST;
+        const back=spent();for(const k of stKeys())G.pl.st[k]=0;G.pl.pts=(G.pl.pts||0)+back;
+        G.pl.hp=Math.min(G.pl.hp,plStats().mhp);if(G.sta>stamMax())G.sta=stamMax();
+        sfx('learn');hpHud();autoSave(true);
+        say(['Pronto. Tudo reiniciado.','Você recebeu '+back+' pontos de volta. Distribua em Inventário > Status.'],n.name)}));
+  }
+  const prevT=window.v34Talk;
+  window.v34Talk=function(n){
+    if(n.act==='hacker'){hackerTalk(n);return true}
+    return typeof prevT==='function'?prevT(n):false;
+  };
+
+  /* ---------- voltar ao ponto de descanso: fecha o menu e conta 3s sem pausar o jogo ---------- */
+  let box=null;
+  const showBox=txt=>{
+    if(!box){box=document.createElement('div');
+      box.style.cssText='position:fixed;left:50%;top:14%;transform:translateX(-50%);z-index:30;background:rgba(20,26,48,.88);color:#fff;padding:10px 18px;border-radius:12px;border:2px solid #ffd84a;font-weight:700;font-size:1.05em;pointer-events:none;text-align:center;max-width:90vw';
+      document.body.appendChild(box)}
+    box.textContent=txt;box.style.display='block'};
+  const hideBox=()=>{if(box)box.style.display='none'};
+  window.canReturnRest=()=>G.state==='play'&&!G.field&&!G.kart&&!G.spec&&!(G.duel&&G.duel.on)&&!G.dead;
+  window.startReturnRest=function(){
+    if(!canReturnRest())return;
+    G.rtn={t:3};showBox('Voltando ao ponto de descanso em 3...');sfx('ok');
+  };
+  const cancel=()=>{G.rtn=null;hideBox()};
+  const prevUp=window.v34Update;
+  window.v34Update=function(dt){
+    if(G.rtn){
+      if(G.dead||!canReturnRest()||G.state!=='play')cancel();
+      else if(!G.menu){
+        G.rtn.t-=dt;
+        if(G.rtn.t>0)showBox('Voltando ao ponto de descanso em '+Math.ceil(G.rtn.t)+'...');
+        else if(!G.dlg&&!G.fadeDir&&!G.frozen&&!G.pend&&!G.cut){cancel();startWarp(restWarp())}
+        else showBox('Voltando ao ponto de descanso...');
+      }
+    }else hideBox();
+    return prevUp?prevUp(dt):undefined;
+  };
 })();
 
 </script>
