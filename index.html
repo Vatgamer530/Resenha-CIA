@@ -515,8 +515,11 @@ function drawGear(g,E,dir,st,x,y){
       if(E.u==='Crucifixo'){R('#f0c040',7,11,2,3);R('#f0c040',6,12,4,1);R('#fff0a8',7,11,1,2)}
       else if(E.u==='Pedra Filosofal'){R('#c01c2a',7,11,2,3);R('#ff8a8a',7,11,1,1);R('#7a0c18',8,13,1,1)}
       else if(E.u==='Café'){R('#f4f4f4',6,11,3,3);R('#6b3a1e',6,11,3,1);R('#f4f4f4',9,12,1,1)}
-      else if(E.u==='Amuleto Antigelo'){R('#8ad0ff',7,11,2,3);R('#ffffff',7,11,1,1);R('#3a8ad8',8,13,1,1)}}
-    else{R('#c9a24a',5,11,1,1);R(E.u==='Pedra Filosofal'?'#c01c2a':E.u==='Café'?'#f4f4f4':E.u==='Amuleto Antigelo'?'#8ad0ff':'#f0c040',5,12,1,2)}}
+      else if(E.u==='Amuleto Antigelo'){R('#8ad0ff',7,11,2,3);R('#ffffff',7,11,1,1);R('#3a8ad8',8,13,1,1)}
+      else if(E.u==='Escudo Seguro'){R('#aab4c8',6,11,4,3);R('#e8eef8',7,11,1,3);R('#6a7388',7,14,2,1)}
+      else if(E.u==='Máscara de Pedra'){R('#a8a894',6,11,4,3);R('#24241a',6,12,1,1);R('#24241a',9,12,1,1)}
+      else if(E.u==='Correntes'){R('#cdd6e6',6,11,4,1);R('#cdd6e6',6,11,1,3);R('#8a93a8',9,12,1,2)}}
+    else{R('#c9a24a',5,11,1,1);R(E.u==='Pedra Filosofal'?'#c01c2a':E.u==='Café'?'#f4f4f4':E.u==='Amuleto Antigelo'?'#8ad0ff':E.u==='Escudo Seguro'?'#aab4c8':E.u==='Máscara de Pedra'?'#a8a894':E.u==='Correntes'?'#cdd6e6':'#f0c040',5,12,1,2)}}
   g.restore();
 }
 
@@ -767,7 +770,7 @@ function refreshNetNpcs(){
 }
 function startWarp(w){
   if(G.pend)return;
-  if(G.id==='fantasma'&&w.to==='mina'&&G.flags.gmei){G.flags.gmei=0;w={to:'home',tx:5,ty:6,dir:1}}/* saiu da Sala Fantasma depois de falar com a Meiri: volta ao ponto de renascimento */
+  if(G.id==='fantasma'&&w.to==='mina'&&G.flags.gmei){G.flags.gmei=0;w=typeof restWarp==='function'?restWarp():{to:'home',tx:5,ty:6,dir:1}}/* saiu da Sala Fantasma depois de falar com a Meiri: volta ao ponto de renascimento */
 G.pend=w;G.fadeDir=1;sfx('warp');
 }
 function updateFade(dt){
@@ -1400,6 +1403,7 @@ function fgAdd(n,q,ore,cnt,ore2,cnt2){G.flags.fg=G.flags.fg||{};(G.flags.fg[n]=G
 const fgPrice=r=>Math.max(1,Math.round((r[2]*(SELL[r[1]]||5)+(r[4]||0)*(SELL[r[3]]||5))*1.3*QM[r[0]]));
 /* cópia mais barata de uma peça: é a que o comerciante compra */
 function sellCopy(n){
+  if(GEAR[n]&&GEAR[n].t==='u')return null;/* amuletos não podem ser vendidos */
   const cnt=G.gear.owned.filter(x=>x===n).length;if(!cnt)return null;
   const recs=fgList(n).slice(0,cnt);let best=null;
   recs.forEach((r,i)=>{const p=fgPrice(r);if(!best||p<best.price)best={price:p,i}});
@@ -1528,7 +1532,7 @@ const fmtN=x=>{const r=Math.round(x*10)/10;return(Number.isInteger(r)?String(r):
 const stamMax=()=>G.field?100:Math.round((50+5*stP('estam'))*(1+psv('estam')));/* no campo de futebol todos têm a mesma estamina */
 function plStats(){
   const lv=G.pl.lv,gr=G.gear;
-  let def=0.1*stP('def');for(const k of ['armor','helmet','boots','gloves']){const x=GEAR[gr[k]];if(x)def+=(x.def||0)*gqm(gr[k])}def*=(1+psv('def'));
+  let def=0.1*stP('def');for(const k of ['armor','helmet','boots','gloves','amulet']){const x=GEAR[gr[k]];if(x)def+=(x.def||0)*gqm(gr[k])}def*=(1+psv('def'));
   const atkS=[0,1,2].map(i=>{const g=slotGolpe(i);return g?atkFor(g):0});
   return{mhp:Math.round(vidaMax(stP('vida'))*(1+psv('vida'))),atkS,atk:Math.max(...atkS),def,need:lv>=LVMAX?1:24+16*lv};
 }
@@ -1854,7 +1858,7 @@ function finishFaint(){
   if(G.arenaKO){G.arenaKO=0;arenaRespawn();return}
   const lost=Math.min(130,Math.floor(G.coins*0.2));G.coins-=lost;healFull();hpHud();
   G.dead=false;G.inv=2.5;
-  startWarp({to:'home',tx:5,ty:6,dir:1});
+  startWarp(typeof restWarp==='function'?restWarp():{to:'home',tx:5,ty:6,dir:1});
   if(lost)toastQ('Você perdeu '+lost+' pansas.');
 }
 /* cooldown por golpe e por habilidade: G.cdk[golpe]=[recarga1,recarga2], G.cdm = máximos */
@@ -1889,12 +1893,14 @@ function applyFx(e,fx,o){
 function hitMob(e,atk,o,fx){
   o=o||{};if(o.k==='arma'&&!o.w)o.w=G.gear.weapon;
   if(G.gear.amulet==='Crucifixo'&&e&&!ANIMAL[e.id])atk*=1.18;
+  if(G.gear.amulet==='Máscara de Pedra')atk*=1.15;
   if(e&&e.mark)atk*=1.2;
   if(o.nocan===undefined)o.nocan=!!((o.k==='punhos'||o.sp==='fantasma'||(o.k==='arma'&&typeof famOf==='function'&&famOf(o.w)==='adaga'))&&!(fx&&(fx.stun||fx.paral||fx.push||fx.bind)));
   if(e&&e.pvp){pvpOut(e,atk,o,fx);return}
   if(typeof netGuestShared==='function'&&netGuestShared()){netHit(e,atk,o,fx);return}
   if(!o.pid)o.pid=myPid();
   damageMob(e,atk,o);
+  if(G.gear.amulet==='Correntes'&&e&&!e.dead&&!o.dot&&!o.tick&&!e.pvp&&!(CR[e.id]&&CR[e.id].boss)&&!(e.bind>0)&&Math.random()<0.21){e.bind=5;e.stuck=0;mobPop('Amarrado!',e.px+8,e.py-8,'#d8dde6',1)}
   if(!e.dead&&!o.dot&&!o.tick&&typeof psv==='function'){
     if(Math.random()<psv('qgolpe')){e.dots=e.dots||{};e.dots.burn={t:3,n:1,tick:1,dmg:Math.max(1,Math.round(atk*0.1)),pid:o.pid,w:o.w}}
     if(Math.random()<psv('lgolpe'))e.slow=Math.max(e.slow||0,2.5);
@@ -2039,6 +2045,7 @@ function rewardKill(i){
   if(i.id==='javali'&&Math.random()<(0.04+gp)*lk){addItem('Minério de Ferro',1);fxPop('+1 Minério de Ferro',ex+8,ey-22,'#c9d4e0',1.3)}
   if(i.id==='gosma'&&Math.random()<(0.07+gp)*lk){const q=1+Math.floor(Math.random()*3);addItem('Punhado de Borracha',q);fxPop('+'+q+' Borracha',ex+8,ey-22,'#c9d4e0',1.3)}
   if(typeof bossLoot==='function')bossLoot(i,ex,ey);
+  if(typeof v1Loot==='function')v1Loot(i,ex,ey,gp,lk);
   gainXp(i.xp);
   for(const id in QUESTS){
     const Q=QUESTS[id];
@@ -2076,7 +2083,7 @@ function updateMobs(dt){
     if(e.dead){e.deadT+=dt;continue}
     if(G.tstop>0)continue;
     if(e.bind>0)e.bind=Math.max(0,e.bind-dt);
-    e.hurt=Math.max(0,e.hurt-dt);if(e.popT>0)e.popT-=dt;e.stun=Math.max(0,e.stun-dt);e.slow=Math.max(0,(e.slow||0)-dt);e.wallT=Math.max(0,(e.wallT||0)-dt);e.paral=Math.max(0,(e.paral||0)-dt);e.cd=Math.max(0,e.cd-dt);e.calm=Math.max(0,e.calm-dt);
+    e.hurt=Math.max(0,e.hurt-dt);if(e.popT>0)e.popT-=dt;e.stun=Math.max(0,e.stun-dt);e.slow=Math.max(0,(e.slow||0)-dt);e.wallT=Math.max(0,(e.wallT||0)-dt);e.paral=Math.max(0,(e.paral||0)-dt);e.cd=Math.max(0,e.cd-dt*(e.bind>0?0.5:1));e.calm=Math.max(0,e.calm-dt);
     e.moving=false;
     if(e.dots){
       for(const k in e.dots){
@@ -2088,7 +2095,7 @@ function updateMobs(dt){
     }
     if(e.push){const q=e.push;q.t-=dt;moveEnt(e,q.vx*dt,q.vy*dt,true);if(q.t<=0)e.push=null;continue}
     if(CR[e.id]&&CR[e.id].boss&&typeof bossAI==='function'){bossAI(e,dt,tgs);continue}
-    if(e.atkT>0){const pv=e.atkT;e.atkT-=dt;if(pv>0.15&&e.atkT<=0.15)mobStrike(e);if(e.atkT<=0){e.atkT=0;e.cd=isGolemId(e.id)?4.2:0.9}continue}
+    if(e.atkT>0){const pv=e.atkT;e.atkT-=dt*(e.bind>0?0.5:1);if(pv>0.15&&e.atkT<=0.15)mobStrike(e);if(e.atkT<=0){e.atkT=0;e.cd=isGolemId(e.id)?4.2:0.9}continue}
     if(e.ai==='chase')chasing=true;
     if(e.stun>0)continue;
     const cx=e.px+8,cy=e.py+BY+BH/2;
@@ -2129,7 +2136,8 @@ function regenPct(){return 2+(G.gear.amulet==='Crucifixo'?GEAR['Crucifixo'].rege
 function calmRegen(dt){
   if(G.dead||G.state!=='play'||!G.p)return;
   G.calmT=(G.calmT||0)+dt;
-  if(G.calmT>=5){G.calmT-=5;const st=plStats();
+  const RI=G.gear.amulet==='Máscara de Pedra'?3:5;
+  if(G.calmT>=RI){G.calmT-=RI;const st=plStats();
     if(G.pl.hp<st.mhp){/* acumula frações: com pouca vida máxima 2% é menos de 1 PV por vez */
       G.regAcc=(G.regAcc||0)+st.mhp*regenPct()/100;const add=Math.floor(G.regAcc+1e-9);
       if(add>=1){G.regAcc-=add;const a=Math.min(add,st.mhp-G.pl.hp);G.pl.hp+=a;hpHud()}}
@@ -5050,7 +5058,7 @@ const SCR={
         mi('Opções',()=>UI.go('options'),'tb'),
         mi('Créditos',()=>UI.go('credits'),'tb'),
         mi('Sair',()=>UI.go('exit'),'tb')),
-      h('div',{class:'foot'},'Versão 0.33'));
+      h('div',{class:'foot'},'Versão 1.0.1'));
     return w;
   },
   slots({mode}){
@@ -5322,6 +5330,8 @@ window.__vl={G,S,UI,NET,IN,MAPS,startGame,getSlot};
 /* ===== Telas do RPG: inventário, missões, loja ===== */
 const sectionTitle=t=>h('h3',{class:'sec'},t);
 const gearDesc=n=>{const x=GEAR[n];
+  if(x.mask)return'+15% de dano contra qualquer inimigo; a regeneração passiva fica mais rápida (a cada 3s em vez de 5s)';
+  if(x.chain)return'21% de chance de amarrar por 5s o inimigo atingido por qualquer dano seu (ele não anda e ataca e atira mais devagar). Chefes não são amarrados';
   if(x.frost)return'Impede de congelar em qualquer lugar do jogo (Caverna Congelada, Caminho e Montanha)';
   if(x.vsNA)return'Vida +'+String(x.regen).replace('.',',')+'% a mais a cada 5s sem dano; +'+x.vsNA+'% de dano contra monstros que não são animais';
   if(x.magiaDmg)return'+'+x.magiaDmg+'% de dano de magia e alquimia; recarga da alquimia −'+x.alqCd+'%';
@@ -5360,6 +5370,9 @@ function iconRects(kind,name,c1,c2){
     case 'u':
       if(name==='Pedra Filosofal'){R.push([7,1,2,3,'#c9a24a'],[5,3,6,1,'#c9a24a'],[7,4,2,1,'#c9a24a'],[7,5,2,1,'#e0302e'],[6,6,4,1,'#e0302e'],[5,7,6,4,'#c01c2a'],[6,11,4,1,'#c01c2a'],[7,12,2,1,'#901020'],[6,7,2,2,'#ff8a8a'],[9,9,1,2,'#7a0c18']);break}
       if(name==='Amuleto Antigelo'){R.push([7,1,2,3,'#c9a24a'],[5,3,6,1,'#c9a24a'],[7,4,2,1,'#c9a24a'],[7,5,2,1,'#bfe6ff'],[6,6,4,1,'#8ad0ff'],[5,7,6,4,'#5aa8e8'],[6,11,4,1,'#3a8ad8'],[7,12,2,1,'#2a6ab8'],[6,7,2,2,'#ffffff'],[9,9,1,2,'#2a6ab8']);break}
+      if(name==='Escudo Seguro'){R.push([3,2,10,1,'#8a93a8'],[2,3,12,6,'#aab4c8'],[3,9,10,2,'#aab4c8'],[4,11,8,1,'#8a93a8'],[6,12,4,1,'#6a7388'],[7,3,2,9,'#e8eef8'],[3,5,10,2,'#e8eef8'],[3,3,2,2,'#6a7388'],[11,3,2,2,'#6a7388']);break}
+      if(name==='Máscara de Pedra'){R.push([3,2,10,2,'#8a8a78'],[2,4,12,6,'#a8a894'],[3,10,10,2,'#8a8a78'],[5,12,6,2,'#6a6a58'],[4,5,3,2,'#24241a'],[9,5,3,2,'#24241a'],[5,5,1,1,'#ffd84a'],[10,5,1,1,'#ffd84a'],[7,7,2,2,'#6a6a58'],[5,10,6,1,'#24241a'],[3,3,2,1,'#c8c8b4']);break}
+      if(name==='Correntes'){R.push([2,3,4,2,'#cdd6e6'],[2,3,1,6,'#cdd6e6'],[5,3,1,4,'#8a93a8'],[4,7,5,2,'#cdd6e6'],[4,7,1,6,'#cdd6e6'],[8,7,1,4,'#8a93a8'],[7,11,6,2,'#cdd6e6'],[7,11,1,4,'#cdd6e6'],[12,11,1,4,'#8a93a8'],[3,4,1,1,'#ffffff'],[5,8,1,1,'#ffffff'],[8,12,1,1,'#ffffff']);break}
       if(name==='Café'){R.push([4,6,8,7,'#f4f4f4'],[12,7,2,1,'#f4f4f4'],[13,8,1,3,'#f4f4f4'],[12,10,2,1,'#f4f4f4'],[5,7,6,2,'#6b3a1e'],[4,13,8,1,'#cfd4e0'],[6,2,1,3,'#cfd4e0'],[8,1,1,4,'#cfd4e0'],[10,3,1,2,'#cfd4e0']);break}
       R.push([6,1,4,1,'#c9a24a'],[7,2,2,12,'#f0c040'],[3,5,10,2,'#f0c040'],[7,3,1,10,'#fff0a8'],[4,5,2,1,'#fff0a8'],[7,13,2,1,'#b8862a']);break;
     case 'slipper':R.push([5,1,6,2,'#f4f4f4'],[4,3,8,9,'#f4f4f4'],[5,12,6,3,'#f4f4f4'],[4,10,8,2,'#cfd4e0'],[7,5,2,3,'#2f7de1'],[5,7,2,2,'#2f7de1'],[9,7,2,2,'#2f7de1'],[7,4,2,2,'#1b5bb0']);break;
@@ -5652,7 +5665,7 @@ SCR.sellinv=(pp)=>{
         else doSell(1)}},'Vender por '+it.price),
       !it.gear&&it.qty>1?h('button',{class:'seg',...F(),onclick:()=>{auInit();doSell(it.qty)}},'Tudo ('+it.price*it.qty+')'):null);
     info=h('div',{class:'info'},h('div',{class:'it'},h('b',null,it.name+(it.gear?'':'  x'+it.qty)),h('span',{class:'sub2'},it.gear?gearDesc(it.name):(ITEMDESC[it.name]||'')),
-      h('span',{class:'sub2'},it.ok?(it.price+' pansas'+(it.gear&&it.qty>1?' (a peça mais barata)':' cada')):'A loja não compra isso.')),acts);
+      h('span',{class:'sub2'},it.ok?(it.price+' pansas'+(it.gear&&it.qty>1?' (a peça mais barata)':' cada')):(it.gear&&GEAR[it.name]&&GEAR[it.name].t==='u'?'Amuletos não podem ser vendidos.':'A loja não compra isso.'))),acts);
   }else info=h('div',{class:'info'},h('span',{class:'sub2'},items.length?'Escolha um item da grade para vender.':'Você não tem nada na mochila.'));
   const close=h('button',{class:'xclose',...F(),'aria-label':'Voltar à loja',onclick:()=>{auInit();UI.back()}},'✕');
   return wrap(h('div',{class:'panel invbox'},
@@ -5720,7 +5733,7 @@ SCR.forge=(p)=>{
       h('button',{class:'seg',style:'min-width:86px',...F(),disabled:has||!can,onclick:()=>{auInit();const gt=r.gear&&GEAR[r.n].t;if(gt==='w'||gt==='a'||gt==='l')UI.go('forgeFx',{r});else UI.go('forgeGame',{r,n:0,hits:0,res:null,log:[]})}},has?'Já tem':'Forjar'));
   };
   let body;
-  if(tab===0)body=h('div',null,FORGE.itens.map(card));
+  if(tab===0)body=h('div',null,FORGE.itens.filter(x=>!x.needGhost||G.flags.gk).map(card));
   else if(tab===1)body=h('div',null,h('p',{class:'hint'},'Cada picareta quebra rochedos até um certo minério. Os que ela não alcança aparecem como indestrutíveis.'),FORGE.picaretas.map(card));
   else{
     const K=FK[tab===2?'w':'a'],ores=ORES.map((o,i)=>[o,G.items[o.it]||0]).filter(x=>x[1]>0),tot=ores.reduce((a,x)=>a+x[1],0),can=tot>=K.min;
@@ -6160,7 +6173,7 @@ function foxAI(e,tg,dist,dt,spd){
   if(e.fw>0){
     e.fw-=dt;
     if(e.fw<=0){
-      G.eproj.push({x:cx+ux*7,y:cy+uy*7,vx:ux*96,vy:uy*96,d:0,max:TS*12,atk:e.atk,id:e.id});sfx('fogo');e.fcd=2.4+Math.random()*1.2;
+      G.eproj.push({x:cx+ux*7,y:cy+uy*7,vx:ux*96*(e.bind>0?0.55:1),vy:uy*96*(e.bind>0?0.55:1),d:0,max:TS*12,atk:e.atk,id:e.id});sfx('fogo');e.fcd=2.4+Math.random()*1.2;
     }
     return;
   }
@@ -6193,10 +6206,10 @@ function updateEproj(dt){
 function drawEproj(cam){
   for(const q of (G.eproj||[])){
     const x=q.x-cam.x,y=q.y-cam.y,f=Math.floor(G.t*20)%2;
-    const ice=q.id==='raposaneve'||q.id==='fgelo'||q.id==='mamute';
-    g.fillStyle=ice?'#3a8ad8':'#d8321e';g.beginPath();g.arc(x,y,4+f,0,6.283);g.fill();
-    g.fillStyle=ice?'#9ad8ff':'#ff9a3a';g.beginPath();g.arc(x,y,3,0,6.283);g.fill();
-    g.fillStyle=ice?'#f4fdff':'#fff0a0';g.beginPath();g.arc(x,y,1.4,0,6.283);g.fill();
+    const ice=q.id==='raposaneve'||q.id==='fgelo'||q.id==='mamute',sd=q.id==='esfinge',pu=q.id==='colosso';
+    g.fillStyle=sd?'#b8862a':pu?'#6a3ac8':ice?'#3a8ad8':'#d8321e';g.beginPath();g.arc(x,y,4+f,0,6.283);g.fill();
+    g.fillStyle=sd?'#f0c870':pu?'#b88aff':ice?'#9ad8ff':'#ff9a3a';g.beginPath();g.arc(x,y,3,0,6.283);g.fill();
+    g.fillStyle=sd?'#fff4d0':pu?'#f0e4ff':ice?'#f4fdff':'#fff0a0';g.beginPath();g.arc(x,y,1.4,0,6.283);g.fill();
   }
 }
 
@@ -6311,6 +6324,22 @@ function drawMeiri(gc,x,y,t){
 
 /* ---------- Notícias ---------- */
 const NEWS=[
+ {v:'1.0.1',d:'19/12/2026 às 11:10',t:'Versão 1.0.1: amuletos novos, hotéis com ponto de descanso e amuletos não vendáveis',l:[
+  'Amuletos não podem mais ser vendidos.',
+  'Ponto de Descanso: em Verdelume (Hotel), Koriki (hotel novo, no canto sudoeste) e Vila do Vulcão (Taverna Brasa Viva) há um(a) atendente. Fale com ele(a) e escolha se ali será o seu ponto de descanso: ao desmaiar, você volta para esse hotel (sem escolha, volta para a sua casa).',
+  'Novo amuleto Escudo Seguro: +4 de defesa. 2% de chance de cair ao derrotar inimigos com muita defesa (Guardião de Pedra, Sentinela de Areia, Golem de Gelo, Crocodilo do Oásis, Golem de Magma, Yeti...).',
+  'Novo amuleto Máscara de Pedra: 8% de chance de cair do Guardião de Pedra (Ilha do Templo). Dá +15% de dano contra qualquer inimigo e acelera a regeneração passiva (a cada 3s em vez de 5s).',
+  'Novo amuleto Correntes (aba de amuletos da forja, só aparece para quem tem um fantasma): 23 Minérios de Ferro + 16 de Tungstênio + 7 de Platina. 21% de chance de amarrar o inimigo por 5s ao atingi-lo: ele não anda e ataca/atira mais devagar. Chefes não são amarrados.'
+ ]},
+ {v:'0.34',d:'18/12/2026 às 23:55',t:'Trilha do Deserto e a Ilha do Templo Antigo: Esfinge, Colosso Ancestral e dois fantasmas novos',l:[
+  'Novo caminho: leste dos Campos Dourados > Campos Áridos > Deserto Verdejante > Ruínas da Esfinge. Tudo funciona nos dois sentidos.',
+  'Campos Áridos (nível 12 a 18): Javalis, Ratos, Raposas e o novo Abutre (rápido, voa baixo). A tempestade de areia vem em ciclos: o vento empurra, a areia machuca e a visão fecha. Abrigue-se perto das fogueiras. Cuidado com os baús que tremem no calor: são miragens e viram monstros! Missão do Nômade Tarik.',
+  'Deserto Verdejante (nível 25 a 34): um grande oásis com lago e ruínas. Novos inimigos: Planta Carnívora (parada, morde forte), Crocodilo do Oásis, Sentinela de Areia e Macaco Saqueador (rouba pansas e foge: derrote-o para recuperar). A Exploradora Safira tem uma cadeia de 4 missões que termina na Esfinge.',
+  'Novo chefe: Esfinge de Areia (nível 40), nas Ruínas. Ataques de areia, pilares, varredura de cauda e, na segunda fase (50% de vida), chama dois Guardiões de areia e dispara feixes de luz. Renasce em 30 minutos. 35% de chance de dar o fantasma Esfinge de Areia (Rajada de areia e Enigma).',
+  'Capitão Bento: entregue 30 Tábuas de Madeira (as mesmas da missão do Teodoro) e ele leva você à Ilha do Templo Antigo. Na praia ele leva você de volta.',
+  'Ilha do Templo Antigo (nível 56 a 66): praia, selva e um templo com 5 salas. Inimigos novos: Macaco Gigante, Aranha Gigante, Guardião de Pedra e Fantasma do Templo. Provas: Átrio das Runas (a ordem está no mural), Câmara das Placas (as placas apagam com o tempo) e Salão dos Braseiros (memorize a sequência). Errar nas runas e braseiros machuca.',
+  'Chefe final: Colosso Ancestral (nível 75), no fundo do templo. Três formas, com ataques sempre avisados no chão: pisadas, pedras, investida, terremoto e linhas de luz cruzadas. 35% de chance de dar o fantasma Colosso de Pedra (Punho ancestral e Terremoto ancestral).',
+  'Todos os chefes dão Essência de Chefe (quase certa) e renascem em 30 minutos.']},
  {v:'0.33',d:'18/12/2026 às 12:25',t:'Trilha da Neve: Caminho para a Montanha, Montanha da Neve e o Mamute Colossal',l:[
   'Nova saída: porta no lado leste da Caverna Congelada > Caminho para a Montanha > Montanha da Neve > Cume. Todos os trajetos funcionam nos dois sentidos.',
   'Caminho para a Montanha (nível 18 a 24): Lobos, Raposas das Neves, Ursos Polares e Esqueletos Congelados. O frio da caverna continua: parado, você congela. Fogueiras no caminho aquecem e curam. Buracos no gelo: atravesse só pelas pontes de gelo (escorregam!). Cair custa vida e leva você de volta ao último chão seguro.',
@@ -7643,6 +7672,8 @@ function drawNewGhost(c,k,x,y,t,i,o){
   else if(k==='bomb')drawBomb(c,x,y,o.fl,t);else if(k==='frango')drawFrango(c,x,y,o.fl,t);else if(k==='yice')drawYice(c,x,y,o.fl,t);
   else if(k==='fenix'&&typeof drawFenixG==='function')drawFenixG(c,x,y,o.fl,t);
   else if(k==='mamute'&&typeof drawMamutG==='function')drawMamutG(c,x,y,o.fl,t);
+  else if(k==='esfinge'&&typeof drawEsfingeG==='function')drawEsfingeG(c,x,y,o.fl,t);
+  else if(k==='colosso'&&typeof drawColossoG==='function')drawColossoG(c,x,y,o.fl,t);
 }
 
 /* ---------- visuais remotos ---------- */
@@ -8822,6 +8853,7 @@ function ventUnder(){
 function drawV32(ppx,ppy,cam){
   const m=G.map;if(!m)return;
   if(typeof drawV33==='function')drawV33(cam);
+  if(typeof drawV34==='function')drawV34(cam);
   const x0=Math.max(0,Math.floor(cam.x/TS)-1),x1=Math.min(m.w-1,Math.floor((cam.x+240)/TS)+1),y0=Math.max(0,Math.floor(cam.y/TS)-1),y1=Math.min(m.h-1,Math.floor((cam.y+160)/TS)+1);
   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)if(m.t[y][x]===T.VT){
     const st=ventState(x,y,G.t),sx=Math.round(x*TS-cam.x),sy=Math.round(y*TS-cam.y),f=Math.floor(G.t*14);
@@ -8845,6 +8877,7 @@ function v32Update(dt){
   if(typeof fnxUpdate==='function')fnxUpdate(dt);
   if(typeof v33Update==='function')v33Update(dt);
   if(typeof mamUpdate==='function')mamUpdate(dt);
+  if(typeof v34Update==='function')v34Update(dt);
   if(G.dlg||G.menu||G.fadeDir||G.frozen||G.dead)return;
   const ps=psEnsure();
   if(ps.vt==null)ps.vt=0;ps.vt=Math.max(0,ps.vt-dt);
@@ -8858,10 +8891,11 @@ function v32Update(dt){
 function v32Hud(){
   const m=G.map;if(!m)return;
   if(typeof v33Hud==='function')v33Hud();
+  if(typeof v34Hud==='function')v34Hud();
   if(G.id==='escaldante'||G.id==='vulcao'||G.id==='vulcaodg'||G.id==='cratera'){g.fillStyle='rgba(255,90,20,.05)';g.fillRect(0,0,240,160)}
   const b=G.mobs&&G.mobs.find(e=>CR[e.id]&&CR[e.id].boss&&!e.dead&&(e.ai==='chase'||e.bact));
   if(b){const F=ovFont();g.fillStyle='rgba(0,0,0,.6)';g.fillRect(40,6,160,12);g.fillStyle='#3a1208';g.fillRect(42,12,156,4);
-    g.fillStyle=b.rev?'#ffd060':CR[b.id].ice?'#6ab8ff':'#ff5a1a';g.fillRect(42,12,Math.max(1,Math.round(156*b.hp/b.mhp)),4);ovText(CR[b.id].n+' (nv '+b.lv+')',120,9,'#ffe0b0',F)}
+    g.fillStyle=b.rev?'#ffd060':CR[b.id].bc||(CR[b.id].ice?'#6ab8ff':'#ff5a1a');g.fillRect(42,12,Math.max(1,Math.round(156*b.hp/b.mhp)),4);ovText(CR[b.id].n+' (nv '+b.lv+')',120,9,'#ffe0b0',F)}
 }
 
 /* ===== v0.32 (parte 2): mapas da trilha do Fogo ===== */
@@ -9128,6 +9162,7 @@ function vchainTalk(n){
   say(Q.doing.concat('('+p+'/'+Q.n+' derrotados)'),n.name);
 }
 function v32Talk(n){
+  if(typeof v34Talk==='function'&&v34Talk(n))return true;
   if(n.act==='vchain'){vchainTalk(n);return true}
   if(n.act==='smith2'){
     say(['Sou Kaldor, mestre da forja do Vulcão.','Com a Essência de um grande guardião, desperto passivas escondidas nas suas peças forjadas.'],n.name,()=>
@@ -9651,6 +9686,853 @@ function mamUpdate(dt){
     if(p.n==='Caminho para a Montanha')p.m=['caminhomt'];
     else if(p.n==='Montanha da Neve')p.m=['montanha','cumemt'];
   }
+})();
+
+/* ===== v0.34 (parte 1): trilha do Deserto e Ilha do Templo — tiles, inimigos, tempestade de areia, miragens, macacos, puzzles ===== */
+Object.assign(T,{QSD:109,QCC:110,QDK:111,QOP:112,QOG:113,QRW:114,QRF:115,QZW:116,QZF:117,QJG:118,QJT:119,QGT:120,QPL:121,QPL2:122,QR0:123,QR1:124,QR2:125,QR3:126,QBZ:127,QBZL:128,QTP:129,QAS:130});
+for(const k of ['QCC','QDK','QOP','QRW','QZW','QJT','QGT','QR0','QR1','QR2','QR3','QBZ','QBZL','QTP'])SOLID.add(T[k]);
+Object.assign(VN,{[T.QSD]:4,[T.QOG]:4,[T.QRF]:3,[T.QZF]:3,[T.QJG]:4,[T.QAS]:3});
+/* areia seca */
+const sandBase=(g,hi,v,c1,c2,c3)=>{R_(g,c1,0,0,16,16);if(!hi)return;const r=rngf(v*11+301);
+  for(let i=0;i<7;i++)R_(g,c2,Math.floor(r()*14),Math.floor(r()*14),2,1);
+  for(let i=0;i<5;i++)R_(g,c3,Math.floor(r()*15),Math.floor(r()*15),1,1)};
+PT[T.QSD]=(g,hi,fr,v)=>sandBase(g,hi,v,'#e9c987','#f4dca0','#c9a45e');
+PT[T.QAS]=(g,hi,fr,v)=>sandBase(g,hi,v,'#d9b46c','#c9a050','#b88a3e');
+PT[T.QCC]=(g,hi)=>{sandBase(g,hi,2,'#e9c987','#f4dca0','#c9a45e');g.fillStyle='rgba(120,80,20,.25)';g.fillRect(3,13,10,3);
+  R_(g,'#1f5a2a',6,3,4,12);R_(g,'#2f8a3c',7,3,2,12);R_(g,'#1f5a2a',2,6,3,6);R_(g,'#2f8a3c',3,6,1,6);R_(g,'#1f5a2a',2,10,5,2);
+  R_(g,'#1f5a2a',11,5,3,6);R_(g,'#2f8a3c',12,5,1,6);R_(g,'#1f5a2a',9,9,5,2);R_(g,'#f4e8b0',7,2,1,1);R_(g,'#e85a8a',7,1,2,2)};
+PT[T.QDK]=(g,hi)=>{sandBase(g,hi,3,'#e9c987','#f4dca0','#c9a45e');g.fillStyle='rgba(120,80,20,.28)';g.fillRect(1,13,14,3);
+  R_(g,'#8a6a3a',2,6,12,8);R_(g,'#b8925a',3,4,10,4);R_(g,'#d8b47a',4,4,6,2);R_(g,'#6a4a28',2,12,12,2);R_(g,'#a07a48',5,8,3,1)};
+PT[T.QOG]=(g,hi,fr,v)=>{R_(g,'#4fae48',0,0,16,16);if(!hi)return;const r=rngf(v*7+311);
+  for(let i=0;i<8;i++)R_(g,'#6fce5a',Math.floor(r()*14),Math.floor(r()*14),2,1);
+  for(let i=0;i<5;i++)R_(g,'#2f8a34',Math.floor(r()*15),Math.floor(r()*15),1,2);
+  if(r()<0.2)R_(g,'#f4e04a',Math.floor(r()*13)+1,Math.floor(r()*13)+1,2,2)};
+PT[T.QOP]=(g,hi)=>{PT[T.QOG](g,hi,0,1);g.fillStyle='rgba(20,60,20,.3)';g.fillRect(3,13,10,3);
+  R_(g,'#7a4a22',7,6,2,9);R_(g,'#5a3418',7,9,2,1);R_(g,'#5a3418',7,12,2,1);
+  R_(g,'#1f7a2e',1,3,6,3);R_(g,'#2fa844',2,2,5,2);R_(g,'#1f7a2e',9,3,6,3);R_(g,'#2fa844',9,2,5,2);R_(g,'#1f7a2e',5,0,6,3);R_(g,'#2fa844',6,0,4,2);R_(g,'#1f7a2e',0,5,4,2);R_(g,'#1f7a2e',12,5,4,2);R_(g,'#8a5a2a',7,5,2,2)};
+PT[T.QRW]=(g,hi)=>{R_(g,'#a08860',0,0,16,16);R_(g,'#c8b080',0,0,16,5);R_(g,'#e0cc9c',1,1,10,1);R_(g,'#6a563a',0,13,16,3);
+  R_(g,'#806a46',0,6,16,1);R_(g,'#806a46',0,10,16,1);R_(g,'#806a46',5,0,1,6);R_(g,'#806a46',11,6,1,4);R_(g,'#806a46',4,10,1,3);
+  if(hi){R_(g,'#4a8a4a',2,12,3,2);R_(g,'#4a8a4a',11,5,2,2)}};
+PT[T.QRF]=(g,hi,fr,v)=>{R_(g,'#c8b488',0,0,16,16);R_(g,'#b09c70',0,0,16,1);R_(g,'#b09c70',0,0,1,16);R_(g,'#e0d0a8',8,8,7,7);R_(g,'#b09c70',8,8,7,1);R_(g,'#b09c70',8,8,1,7);
+  if(hi){const r=rngf(v*5+321);for(let i=0;i<3;i++)R_(g,'#a89466',Math.floor(r()*14),Math.floor(r()*14),2,1)}};
+/* templo */
+PT[T.QZW]=(g,hi)=>{R_(g,'#3a3a2a',0,0,16,16);R_(g,'#5a5a40',0,0,16,6);R_(g,'#7a7a58',1,1,9,1);R_(g,'#24241a',0,12,16,4);
+  R_(g,'#d8b43a',3,7,2,2);R_(g,'#d8b43a',7,7,2,2);R_(g,'#d8b43a',11,7,2,2);R_(g,'#8a6a1a',3,8,2,1);R_(g,'#8a6a1a',7,8,2,1);R_(g,'#8a6a1a',11,8,2,1);
+  if(hi){R_(g,'#2f6a2a',0,14,4,2);R_(g,'#2f6a2a',12,13,3,3)}};
+PT[T.QZF]=(g,hi,fr,v)=>{R_(g,'#8a8468',0,0,16,16);R_(g,'#76705a',0,0,16,1);R_(g,'#76705a',0,0,1,16);R_(g,'#76705a',8,0,1,16);R_(g,'#76705a',0,8,16,1);
+  if(hi){const r=rngf(v*9+331);for(let i=0;i<4;i++)R_(g,'#a29c80',Math.floor(r()*14),Math.floor(r()*14),2,1);if(r()<0.25)R_(g,'#4a8a3a',Math.floor(r()*12),Math.floor(r()*12),3,1)}};
+PT[T.QJG]=(g,hi,fr,v)=>{R_(g,'#2c7a34',0,0,16,16);if(!hi)return;const r=rngf(v*7+341);
+  for(let i=0;i<9;i++)R_(g,'#46a448',Math.floor(r()*14),Math.floor(r()*14),2,1);
+  for(let i=0;i<6;i++)R_(g,'#1a5a24',Math.floor(r()*15),Math.floor(r()*15),1,2);
+  if(r()<0.12)R_(g,'#e85a8a',Math.floor(r()*13)+1,Math.floor(r()*13)+1,2,2)};
+PT[T.QJT]=(g,hi)=>{PT[T.QJG](g,hi,0,1);g.fillStyle='rgba(0,30,0,.35)';g.fillRect(2,12,12,4);
+  R_(g,'#4a2e16',6,9,4,7);R_(g,'#14501e',0,4,16,7);R_(g,'#1f7a2e',1,2,14,6);R_(g,'#2fa844',3,0,10,4);R_(g,'#0e3a16',0,9,16,2);R_(g,'#46c85a',5,1,3,1);R_(g,'#46c85a',10,3,2,1)};
+PT[T.QGT]=(g,hi)=>{PT[T.QZF](g,hi,0,0);R_(g,'#4a3a18',0,0,16,16);R_(g,'#d8b43a',1,0,2,16);R_(g,'#d8b43a',5,0,2,16);R_(g,'#d8b43a',9,0,2,16);R_(g,'#d8b43a',13,0,2,16);
+  R_(g,'#8a6a1a',2,0,1,16);R_(g,'#8a6a1a',6,0,1,16);R_(g,'#8a6a1a',10,0,1,16);R_(g,'#8a6a1a',14,0,1,16);R_(g,'#fff0a0',1,0,1,3);R_(g,'#6a4a10',0,6,16,2);R_(g,'#6a4a10',0,12,16,2)};
+PT[T.QPL]=(g,hi,fr,v)=>{PT[T.QZF](g,hi,0,v);R_(g,'#5a5a48',2,2,12,12);R_(g,'#76705a',3,3,10,10);R_(g,'#4a4a38',5,5,6,6);R_(g,'#a29c80',6,6,4,4)};
+PT[T.QPL2]=(g,hi,fr,v)=>{PT[T.QZF](g,hi,0,v);R_(g,'#5a5a48',2,2,12,12);R_(g,'#ffd84a',3,3,10,10);R_(g,'#fff6b0',5,5,6,6);R_(g,'#ffffff',6,6,4,4)};
+const runeStone=(col,glyph)=>(g,hi)=>{PT[T.QZF](g,hi,0,1);g.fillStyle='rgba(0,0,0,.3)';g.fillRect(2,13,12,3);
+  R_(g,'#3a3a2a',3,2,10,13);R_(g,'#5a5a40',4,1,8,2);R_(g,'#6a6a4c',4,3,8,10);R_(g,'#24241a',3,13,10,2);
+  R_(g,col,6,5,4,1);R_(g,col,5,6,1,4);R_(g,col,10,6,1,4);R_(g,col,6,10,4,1);
+  if(glyph===0){R_(g,col,7,7,2,2);R_(g,col,7,3,2,1);R_(g,col,7,11,2,1)}
+  else if(glyph===1){R_(g,col,6,6,3,4);R_(g,'#6a6a4c',8,6,2,4)}
+  else if(glyph===2){R_(g,col,7,6,2,4);R_(g,col,6,7,4,2)}
+  else{R_(g,col,5,7,6,2);R_(g,'#24241a',7,7,2,2)}};
+PT[T.QR0]=runeStone('#ffd84a',0);PT[T.QR1]=runeStone('#bfe6ff',1);PT[T.QR2]=runeStone('#6aff8a',2);PT[T.QR3]=runeStone('#ff6a5a',3);
+const brazier=(lit)=>(g,hi)=>{PT[T.QZF](g,hi,0,2);g.fillStyle='rgba(0,0,0,.3)';g.fillRect(3,13,10,3);
+  R_(g,'#3a3a2a',5,9,6,6);R_(g,'#5a5a40',3,7,10,3);R_(g,'#24241a',4,13,8,2);R_(g,'#1a1a10',4,6,8,2);
+  if(lit){R_(g,'#ff7a1a',5,2,6,5);R_(g,'#ffc83a',6,1,4,5);R_(g,'#fff0a0',7,3,2,3)}else{R_(g,'#4a4a3a',5,5,6,2)}};
+PT[T.QBZ]=brazier(0);PT[T.QBZL]=brazier(1);
+PT[T.QTP]=(g,hi)=>{PT[T.QZF](g,hi,0,0);g.fillStyle='rgba(0,0,0,.3)';g.fillRect(2,13,12,3);R_(g,'#5a5a40',3,0,10,3);R_(g,'#7a7a58',4,3,8,10);R_(g,'#9a9a74',5,3,2,10);R_(g,'#3a3a2a',10,3,2,10);R_(g,'#5a5a40',3,13,10,2);R_(g,'#d8b43a',6,6,4,1);R_(g,'#d8b43a',6,9,4,1)};
+initTiles();
+
+/* ---------- inimigos ---------- */
+CR.abutre={n:'Abutre',hp:34,atk:7,def:2,xp:34,coins:[12,22],col:{o:'#2a1c14',a:'#5a4636',b:'#8a7258',c:'#d8a8a0',n:'#e8c84a',e:'#101010'},
+  art:['......','..oooo','.oacca','.oeeca','.onnnn','..oabb','.oabbb','oaabbb','oabbbb','.oabbb','..o.o.','..o.o.']};
+CR.planta={n:'Planta Carnívora',hp:90,atk:12,def:6,xp:90,coins:[30,46],col:{o:'#0e3a16',a:'#2fa844',b:'#7ae05a',c:'#c8284a',n:'#ffffff',e:'#ffe84a'},
+  art:['.o..o.','oaoooa','oabbba','ocbeeb','occccc','oanbnb','.oabba','..oaao','..oaao','.oobao','oaobao','oooooo']};
+CR.croc={n:'Crocodilo do Oásis',hp:130,atk:14,def:9,xp:140,coins:[50,80],col:{o:'#12301a',a:'#3a7a42',b:'#8ac078',c:'#2a5a30',n:'#f4f4d8',e:'#ffd84a'},
+  art:['......','..oooo','.oaeea','oaaaaa','onbnbn','oabbbb','.oaaab','.oaaab','oabbab','oa.oab','oo.oo.','......']};
+CR.sentinela={n:'Sentinela de Areia',hp:160,atk:15,def:15,xp:150,coins:[56,90],col:{o:'#4a3818',a:'#c8a460',b:'#e8cc88',c:'#8a6a34',n:'#fff4c0',e:'#ff8a2a'},
+  art:['..oooo','.oabbb','.oaeea','.oabbb','oocccc','oabbbc','oabnbc','oabbbc','ooacca','.oabbc','.oabbo','.oooo.']};
+CR.macaco={n:'Macaco Saqueador',hp:70,atk:9,def:3,xp:100,coins:[20,40],col:{o:'#2a1808',a:'#8a5a2a',b:'#d8a868',c:'#5a3818',n:'#f4d8b0',e:'#101010'},
+  art:['.oo.oo','oaooao','oaaaaa','oabbba','oeebbe','oabnba','.oabba','oaaabb','oaaabb','oab.ba','oa..ao','oo..oo']};
+CR.guardpedra={n:'Guardião de Pedra',hp:190,atk:10,def:18,xp:260,coins:[90,140],col:{o:'#1c1c14',a:'#7a7a58',b:'#a8a880',c:'#4a4a38',n:'#d8b43a',e:'#6aff8a'},
+  art:['..oooo','.oabba','.oeeab','.oabba','ooccco','oabbbc','oabnbc','oabbbc','ooacco','.oabbc','.oabbo','.ooooo']};
+CR.macacog={n:'Macaco Gigante',hp:150,atk:10,def:8,xp:230,coins:[70,110],col:{o:'#1c1008',a:'#4a3018',b:'#8a6a40',c:'#2a1808',n:'#e8c898',e:'#ff4a3a'},
+  art:['oo..oo','oaoooa','oaaaaa','oabbba','oeebbe','oabnba','oaabba','oaaabb','oaaabb','oaaabb','oab.ba','oo...o']};
+CR.aranhag={n:'Aranha Gigante',hp:130,atk:9,def:7,xp:220,coins:[64,100],col:{o:'#14081c',a:'#4a2a5a',b:'#8a5aa8',c:'#2a1438',n:'#c8f04a',e:'#ff3a3a'},
+  art:['o....o','.o..o.','.oooo.','oaaaao','oeeaea','oaabba','oabbbb','.oabba','o.oaao','o.o..o','o....o','......']};
+CR.fanttemplo={n:'Fantasma do Templo',hp:110,atk:10,def:4,xp:250,coins:[80,120],col:{o:'#2a2038',a:'#b8a8d8',b:'#ece0ff',c:'#6a5a98',n:'#101018',e:'#6aff8a'},
+  art:['..oooo','.oabbb','oabbbb','oaeebb','oabbbb','oabnnb','oabbbb','oaabbb','.oabbb','.oc.ab','..o.c.','......']};
+CR.esfinge={n:'Esfinge de Areia',boss:1,sc:3.4,resp:1800,ghost:'esfinge',bc:'#e8b84a',hp:560,atk:15,def:10,xp:2200,coins:[1200,1600],col:{o:'#4a3010',a:'#d8b060',b:'#f4dc98',c:'#9a7430',n:'#2a5aa8',e:'#ffe84a'},
+  art:['..oooo','.onnnn','onaaaa','oaeeaa','oabbba','.oabbb','.oaaab','oaaaab','oaaaaa','oabbba','ocaaab','oooooo']};
+CR.colosso={n:'Colosso Ancestral',boss:1,sc:4.2,resp:1800,ghost:'colosso',bc:'#b88aff',hp:900,atk:15,def:20,xp:6000,coins:[3000,4000],col:{o:'#14140c',a:'#6a6a4c',b:'#9a9a74',c:'#3a3a2a',n:'#d8b43a',e:'#8a5aff'},
+  art:['.oooon','onaaaan','oaeeaao','oaabbao','oocccco','oabbbbc','oabnnbc','oabbbbc','ooacccn','.oabbco','.oabbco','.oooooo']};
+Object.assign(ANIMAL,{abutre:1,croc:1,macaco:1,macacog:1,aranhag:1,esfinge:0});
+Object.assign(SPD,{abutre:3.5,planta:0,croc:2.5,sentinela:1.1,macaco:3.3,guardpedra:1.1,macacog:3.0,aranhag:2.7,fanttemplo:1.9,esfinge:2.5,colosso:1.8});
+Object.assign(FOEFX,{abutre:['slow',0.12,2],planta:['slow',0.35,3],croc:['inc',0.20,3],sentinela:['inc',0.35,4],macaco:['steal',0.55,0],guardpedra:['inc',0.40,4],macacog:['steal',0.35,0],aranhag:['slow',0.40,4],fanttemplo:['slow',0.25,3],esfinge:['slow',0.40,3],colosso:['inc',0.45,3]});
+function isFoxId(id){return id==='raposa'||id==='raposaneve'||id==='salamandra'||id==='fgelo'||id==='fanttemplo'}
+function isGolemId(id){return id==='golem'||id==='golemagma'||id==='golegelo'||id==='sentinela'||id==='guardpedra'}
+
+/* ---------- efeitos de golpe: agora com roubo (macacos) ---------- */
+function foeFx(id){
+  const f=FOEFX[id];if(!f||Math.random()>=f[1])return;
+  if(f[0]==='burn')psBurn(f[2]);else if(f[0]==='inc')psInc(f[2]);else if(f[0]==='steal')v34Steal(id);else psSlow(f[2]);
+}
+function v34Steal(id){
+  if(!G.coins||G.coins<8)return;
+  const p=G.p,cx=p.px+8,cy=p.py+BY+BH/2;let m=null,bd=1e9;
+  for(const e of G.mobs){if(e.id!==id||e.dead||e.loot)continue;const d=Math.hypot(e.px+8-cx,e.py+BY+BH/2-cy);if(d<bd){bd=d;m=e}}
+  if(!m||bd>TS*3)return;
+  const n=Math.max(8,Math.min(180,Math.round(G.coins*(id==='macacog'?0.09:0.06))),0),got=Math.min(G.coins,n);
+  G.coins-=got;m.loot=got;m.runT=9;psTxt('Roubado!','#ffe066');toastQ('O '+CR[id].n+' roubou '+got+' pansas! Derrote-o para recuperar.');sfx('hurt');
+}
+
+/* ---------- puzzles do templo ---------- */
+var V34={t:0,sm:0,warned:0,pz:{},glow:[],seq:null,show:null,wt:0,mirT:0};
+const pzKey=(mid,pi)=>'pz:'+mid+':'+pi;
+const pzOpen=(m,P,quiet)=>{for(const [x,y] of P.gate)put(m,x,y,T.QZF);if(P.bz)for(const [x,y] of P.bz)put(m,x,y,T.QBZL);if(!quiet){sfx('save');G.shake=Math.max(G.shake||0,0.3);toastQ('Um portão de pedra se abre!')}};
+const pzGlow=(x,y,col,life)=>{V34.glow.push({x,y,col,t:0,life:life||1})};
+function pzHurt(){psHurt(Math.max(3,Math.round(plStats().mhp*0.05)),'#c8a0ff',true);sfx('hurt')}
+function v34Act(a){
+  const m=G.map,[k,a1,a2]=a.split(':');
+  if(k==='mir'){
+    const [x,y]=a1.split(',').map(Number),ids=m.mirage||['raposa'];
+    m.t[y][x]=T.QAS;delete m.act[x+','+y];
+    const id=ids[Math.floor(Math.random()*ids.length)],lv=m.mirageLv||[16,19];
+    const mob=mkMob({id,lv,x,y,r:3,i:700+x});mob.noResp=1;mob.ai='chase';G.mobs.push(mob);
+    sfx('kill');G.shake=Math.max(G.shake||0,0.3);toastQ('Era uma miragem!');return}
+  const P=m.puz&&m.puz[+a1];if(!P)return;const fk=pzKey(m.id,+a1);
+  if(P.type==='runes'){
+    if(G.flags[fk]){say(['As runas brilham em silêncio. O caminho já está aberto.']);return}
+    const si=+a2,S=V34.pz[fk]=V34.pz[fk]||{prog:[]};
+    const st=P.stones[si];pzGlow(st[0],st[1],P.cols[si],1.2);sfx('ok');
+    if(P.order[S.prog.length]===si){
+      S.prog.push(si);
+      if(S.prog.length>=P.order.length){S.prog=[];G.flags[fk]=1;pzOpen(m,P);autoSave(true)}
+    }else{S.prog=[];toastQ('As runas se apagam!');pzHurt()}
+    return}
+  if(P.type==='simon'){
+    if(G.flags[fk]){say(['Os braseiros ardem calmos. O caminho já está aberto.']);return}
+    const S=V34.pz[fk]=V34.pz[fk]||{prog:[]};
+    if(k==='simon'){
+      if(V34.show){return}
+      const n=P.len||4;const seq=[];for(let i=0;i<n;i++)seq.push(Math.floor(Math.random()*P.bz.length));
+      S.seq=seq;S.prog=[];V34.show={fk,seq,i:0,t:0.8,m:m.id};toastQ('Memorize a sequência dos braseiros!');sfx('ok');return}
+    if(k==='bz'){
+      if(V34.show){return}
+      if(!S.seq){say(['Os braseiros esperam. Toque o pedestal para ver a sequência.']);return}
+      const bi=+a2,b=P.bz[bi];pzGlow(b[0],b[1],'#ffb040',1.0);sfx('ok');
+      if(S.seq[S.prog.length]===bi){
+        S.prog.push(bi);
+        if(S.prog.length>=S.seq.length){S.seq=null;S.prog=[];G.flags[fk]=1;pzOpen(m,P);autoSave(true)}
+      }else{S.seq=null;S.prog=[];toastQ('Os braseiros se apagam! Toque o pedestal de novo.');pzHurt()}
+    }
+  }
+}
+function runAct(a){
+  if(typeof a==='string'&&a.startsWith('v34:')){v34Act(a.slice(4));return}
+  if(a==='wardrobe')say(['Seu armário.','Quer trocar de visual?'],'',()=>{UI.tmp.wd=null;UI.go('wardrobe')});
+}
+function v34Puz(dt){
+  const m=G.map;if(!m||!m.puz)return;
+  m.puz.forEach((P,pi)=>{
+    const fk=pzKey(m.id,pi);
+    if(G.flags[fk]){if(!P.opened){P.opened=1;pzOpen(m,P,true)}return}
+    if(P.type==='plates'){
+      const S=V34.pz[fk]=V34.pz[fk]||{lit:[],t:0};
+      if(S.lit.length&&S.lit.length<P.plates.length){S.t-=dt;if(S.t<=0){for(const i of S.lit)put(m,P.plates[i][0],P.plates[i][1],T.QPL);S.lit=[];toastQ('As placas perderam o brilho!')}}
+      const tu=tileUnder();
+      if(tu===T.QPL){const cx=Math.floor((G.p.px+8)/TS),cy=Math.floor((G.p.py+BY+BH/2)/TS);
+        const i=P.plates.findIndex(q=>q[0]===cx&&q[1]===cy);
+        if(i>=0&&!S.lit.includes(i)){S.lit.push(i);put(m,cx,cy,T.QPL2);sfx('ok');if(S.lit.length===1)S.t=P.time||50;
+          if(S.lit.length>=P.plates.length){S.lit=[];S.t=0;G.flags[fk]=1;pzOpen(m,P);autoSave(true)}
+          else toastQ('Placa ativada ('+S.lit.length+'/'+P.plates.length+'). Corra para as outras!')}}
+    }
+  });
+  /* mostra a sequência do puzzle de braseiros */
+  const sh=V34.show;
+  if(sh){
+    if(sh.m!==m.id){V34.show=null;return}
+    sh.t-=dt;
+    if(sh.t<=0){
+      const P=m.puz.find((q,i)=>pzKey(m.id,i)===sh.fk);
+      if(sh.i>=sh.seq.length){V34.show=null;toastQ('Sua vez! Acenda os braseiros na ordem.');return}
+      const b=P.bz[sh.seq[sh.i]];pzGlow(b[0],b[1],'#ffd84a',0.7);sfx('ok');sh.i++;sh.t=0.9;
+    }
+  }
+}
+
+/* ---------- Campos Áridos: tempestade de areia ---------- */
+const SMC=34;
+function inSand(){return G.id==='aridos'||G.id==='deserto'&&false}
+function sandStorm(){if(G.id!=='aridos')return 0;const ph=V34.sm%SMC;if(ph<23)return ph>=20?(ph-20)/3*0.2:0;return Math.min(1,(ph-23)/1.2)*(ph>=SMC-1.5?Math.max(0,(SMC-ph)/1.5):1)}
+function v34Shelter(){return typeof nearFire==='function'&&nearFire(G.p,6)}
+function v34Update(dt){
+  const p=G.p;if(!p||!G.map)return;
+  for(const q of V34.glow)q.t+=dt;V34.glow=V34.glow.filter(q=>q.t<q.life);
+  if(G.dlg||G.menu||G.fadeDir||G.frozen||G.dead)return;
+  v34Puz(dt);
+  /* macacos ladrões fogem; devolvem as pansas ao morrer */
+  for(const e of G.mobs){
+    if(!e.loot)continue;
+    if(e.dead){if(!e.lootGiven){e.lootGiven=1;G.coins+=e.loot;toastQ('Você recuperou '+e.loot+' pansas!');sfx('item');hpHud()}continue}
+    if(e.runT>0){e.runT-=dt;e.calm=Math.max(e.calm||0,2);e.ai='idle';
+      const cx=e.px+8,cy=e.py+BY+BH/2,dx=cx-(p.px+8),dy=cy-(p.py+BY+BH/2),d=Math.hypot(dx,dy)||1;
+      mobMove(e,dx/d,dy/d,SPD[e.id]*TS*1.15,dt)}
+  }
+  if(G.id!=='aridos'){V34.sm=0;V34.warned=0;return}
+  V34.sm+=dt;
+  const ph=V34.sm%SMC,cyc=Math.floor(V34.sm/SMC);
+  if(ph>=20&&ph<23&&V34.warned!==cyc+1&&!v34Shelter()){V34.warned=cyc+1;toastQ('Uma tempestade de areia vem aí! Procure uma fogueira.')}
+  if(ph>=23&&!v34Shelter()){
+    const dir=cyc%2?-1:1;
+    moveEnt(p,dir*13*dt,Math.sin(V34.sm*0.9)*4*dt,true);
+    V34.wt-=dt;if(V34.wt<=0){V34.wt=2;psHurt(Math.max(2,Math.round(plStats().mhp*0.02)),'#e8c070',false)}
+  }
+}
+function drawV34(cam){
+  const m=G.map;if(!m)return;
+  for(const q of V34.glow){const a=Math.sin(q.t/q.life*Math.PI);
+    g.fillStyle=q.col;g.globalAlpha=0.55*a;g.beginPath();g.arc(q.x*TS+8-cam.x,q.y*TS+8-cam.y,9+3*a,0,6.283);g.fill();g.globalAlpha=1}
+  /* miragens tremem no calor */
+  if(m.id==='aridos'&&m.act){
+    for(const key in m.act){if(typeof m.act[key]!=='string'||!m.act[key].startsWith('v34:mir'))continue;
+      const [x,y]=key.split(',').map(Number),sx=x*TS-cam.x,sy=y*TS-cam.y;
+      g.fillStyle='rgba(255,240,200,'+(0.12+0.1*Math.sin(G.t*6+x))+')';g.fillRect(sx,sy+2+Math.round(Math.sin(G.t*5+y)*1),16,12)}
+  }
+}
+function v34Hud(){
+  const id=G.id;
+  if(id==='aridos'||id==='deserto'){g.fillStyle='rgba(255,210,120,.05)';g.fillRect(0,0,240,160)}
+  if(id==='aridos'){
+    let k=sandStorm();if(v34Shelter())k*=0.3;
+    if(k>0.01){
+      g.fillStyle='rgba(214,170,98,'+(0.62*k)+')';g.fillRect(0,0,240,160);
+      const gr=g.createRadialGradient(120,80,18,120,80,95);gr.addColorStop(0,'rgba(214,170,98,0)');gr.addColorStop(1,'rgba(200,150,80,'+(0.4*k)+')');g.fillStyle=gr;g.fillRect(0,0,240,160);
+      const dir=Math.floor(V34.sm/SMC)%2?-1:1;g.strokeStyle='rgba(255,235,180,'+(0.55*k)+')';g.lineWidth=1;g.beginPath();
+      for(let i=0;i<52;i++){const x=((i*47.3+V34.sm*dir*190)%280+280)%280-20,y=(i*29.7+V34.sm*14)%165-4;g.moveTo(x,y);g.lineTo(x+dir*8,y+1)}
+      g.stroke()}
+  }
+  if(String(id).startsWith('templo')||id==='ruinas'){g.fillStyle='rgba(20,16,40,.10)';g.fillRect(0,0,240,160)}
+}
+
+/* ---------- missões da trilha do Deserto ---------- */
+Object.assign(QUESTS,{
+  ar1:{name:'Abutres famintos',giver:'Nômade Tarik',kill:'abutre',n:6,reward:{coins:220,xp:200,item:'Poção Grande',itemN:2},
+    offer:['Os abutres rondam os Campos Áridos esperando alguém cair.','Derrote 6 deles e a estrada fica mais segura.'],
+    doing:['Os Abutres voam baixo e rápido. Acerte-os quando mergulharem!'],
+    done:['Você caçou bem! Aqui estão 220 pansas e 2 Poções Grandes.']},
+  dq1:{name:'Os macacos ladrões',giver:'Exploradora Safira',kill:'macaco',n:8,imp:1,reward:{coins:420,xp:600,item:'Poção Grande',itemN:3},
+    offer:['Sou Safira, exploradora das ruínas. Os Macacos Saqueadores roubaram minhas anotações e minhas pansas.','Derrote 8 deles. Se um deles roubar de você, derrote-o para pegar de volta!'],
+    doing:['Os Macacos Saqueadores vivem entre as palmeiras do oásis.'],
+    done:['Encontrei minhas anotações no meio das coisas deles! Obrigada.','Tome 420 pansas e 3 Poções Grandes.']},
+  dq2:{name:'Plantas famintas',giver:'Exploradora Safira',kill:'planta',n:6,imp:1,reward:{coins:600,xp:800,item:'Poção Grande',itemN:3},
+    offer:['As ruínas ficam do outro lado do lago, atrás de um jardim de Plantas Carnívoras.','Elas não se movem, mas mordem forte. Derrote 6 para abrir caminho.'],
+    doing:['As Plantas Carnívoras ficam paradas perto do lago. Não chegue perto sem necessidade!'],
+    done:['O caminho para as ruínas está limpo.','Tome 600 pansas e 3 Poções Grandes.']},
+  dq3:{name:'Guardas das ruínas',giver:'Exploradora Safira',kill:'sentinela',n:6,imp:1,reward:{coins:900,xp:1200,item:'Poção Grande',itemN:4},
+    offer:['As Sentinelas de Areia guardam a entrada das ruínas desde antes de eu nascer.','Derrote 6 delas. Elas são lentas, mas cada pancada dói. Ataque de longe!'],
+    doing:['As Sentinelas de Areia ficam perto das ruínas, ao norte do lago.'],
+    done:['As ruínas estão desprotegidas.','Tome 900 pansas e 4 Poções Grandes.']},
+  dq4:{name:'O enigma da Esfinge',giver:'Exploradora Safira',kill:'esfinge',n:1,imp:1,reward:{coins:2000,xp:2500,item:'Essência de Chefe',itemN:1},
+    offer:['Lá dentro vive a Esfinge de Areia, guardiã do oásis. Ninguém voltou para contar como ela luta.','Se vencê-la, traga a notícia. Eu preparo uma recompensa.'],
+    doing:['A Esfinge de Areia espera nas ruínas, ao norte do lago.'],
+    done:['Você venceu a Esfinge! Ela era a lenda mais antiga do deserto.','Tome 2000 pansas e uma Essência de Chefe.']}
+});
+const DCH=['dq1','dq2','dq3','dq4'];
+function dchainTalk(n){
+  let s=G.flags.dq||0;
+  while(s<DCH.length&&(G.flags['q:'+DCH[s]]||0)===2)s++;
+  G.flags.dq=s;
+  if(s>=DCH.length){say(['Você venceu a Esfinge, {n}. O oásis nunca esteve tão tranquilo.','Dizem que existe um templo ainda mais antigo numa ilha, ao sul do mar. O Capitão Bento pode levar você lá.'],n.name);return}
+  const id=DCH[s],Q=QUESTS[id],st=G.flags['q:'+id]||0;
+  if(st===0){say(Q.offer,n.name,()=>{G.flags['q:'+id]=1;G.flags['qs:'+id]=G.flags[QF(Q)]||0;sfx('save');hpHud();autoSave(true)});return}
+  const p=Math.min(Q.n,questProg(id));
+  if(p>=Q.n){say(Q.done,n.name,()=>{G.flags['q:'+id]=2;giveReward(Q.reward);sfx('item');toast('Missão completa: '+Q.name);hpHud();autoSave(true)});return}
+  say(Q.doing.concat('('+p+'/'+Q.n+')'),n.name);
+}
+
+/* ===== v0.34 (parte 2): chefes Esfinge de Areia e Colosso Ancestral + fantasmas ===== */
+function v34Hit(pred,atk,id){
+  for(const t of mobTargets()){
+    if(!pred(t.cx,t.cy))continue;
+    if(t.self)damagePlayer({atk,id});else if(t.ally)allyHurt(t.ally,atk*0.8*1.25);else if(typeof netDamage==='function')netDamage(t.pid,atk*foeMult(id));
+  }
+}
+function v34Line(x,y,ux,uy,len,w,atk,id){
+  v34Hit((qx,qy)=>{const dx=qx-x,dy=qy-y,f=dx*ux+dy*uy,l=Math.abs(dx*uy-dy*ux);return f>-4&&f<len&&l<w},atk,id);
+  G.tele=G.tele||[];G.tele.push({k:'boom',x:x+ux*len*0.5,y:y+uy*len*0.5,r:w*1.2,t:0,life:0.3});sfx('fogo');
+}
+function bossSummon2(e,sid,cnt,lv){
+  let made=0;
+  for(let tries=0;tries<60&&made<cnt;tries++){
+    const a=Math.random()*6.283,tx=Math.round((e.px+8)/TS+Math.cos(a)*5),ty=Math.round((e.py+BY+BH/2)/TS+Math.sin(a)*5);
+    if(!inb(G.map,tx,ty)||SOLID.has(G.map.t[ty][tx])||G.map.t[ty][tx]===T.W)continue;
+    const m=mkMob({id:sid,lv:lv,x:tx,y:ty,r:5,i:900+made});m.noResp=1;m.adds=1;m.ai='chase';G.mobs.push(m);made++}
+}
+function bossAI3(e,dt,tgs){if(e.id==='esfinge')esfAI(e,dt,tgs);else if(e.id==='colosso')colAI(e,dt,tgs)}
+
+/* ---------- Esfinge de Areia ---------- */
+function esfAI(e,dt,tgs){
+  if(e.bs==null){e.bs='move';e.bt=0;e.bcd=2}
+  e.immune=Math.max(0,(e.immune||0)-dt);e.stun=0;e.paral=0;e.bind=0;
+  const cx=e.px+8,cy=e.py+BY+BH/2;
+  let tg=null,bd=1e9;for(const t of tgs){const d=Math.hypot(t.cx-cx,t.cy-cy);if(d<bd){bd=d;tg=t}}
+  if(!e.bact){
+    if(tg&&bd<8*TS&&!G.fadeDir){e.bact=1;e.ai='chase';e.bs='move';e.bcd=1.8;e.bidle=0;sfx('bump');toastQ('A Esfinge de Areia desperta!')}
+    return}
+  if(!tg||bd>22*TS||G.dead){e.bidle=(e.bidle||0)+dt;if(e.bidle>5){bossReset(e);e.ph2=0}return}
+  e.bidle=0;
+  if(!e.ph2&&e.hp<=e.mhp*0.5){e.ph2=1;e.bs='roar0';e.bt=1.3;e.immune=1.3;toastQ('A Esfinge ruge! Guardiões de areia surgem!');sfx('kill');G.shake=Math.max(G.shake||0,0.5);bossSummon2(e,'sentinela',2,[30,32])}
+  const ux=(tg.cx-cx)/(bd||1),uy=(tg.cy-cy)/(bd||1),ph2=!!e.ph2,spd=SPD[e.id]*TS*(ph2?1.25:1),wk=ph2?1.4:1;
+  e.cd=Math.max(0,e.cd-dt);e.bcd=(e.bcd||0)-dt;e.bt=(e.bt||0)-dt;
+  const hitAll=(x,y,r,atk)=>v32Boom(x,y,r,atk,e.id);
+  if(e.bs==='roar0'){if(e.bt<=0){e.bs='move';e.bcd=1.2}return}
+  if(e.bs==='fan0'){e.ax=ux;e.ay=uy;if(e.bt<=0){fnxShoot(e,ux,uy,ph2?7:5,ph2?1.2:0.95,ph2?100:88,0.42);e.bs='move';e.bcd=ph2?1.7:2.6}return}
+  if(e.bs==='sweep0'){if(e.bt<=0){e.bs='move';e.bcd=ph2?1.6:2.4;sfx('kill');G.shake=Math.max(G.shake||0,0.3)}return}
+  if(e.bs==='dive0'){if(e.bt<=0){e.bs='dive1';e.bt=0.45;sfx('swing')}return}
+  if(e.bs==='dive1'){
+    const sp=e.dlen/0.45*dt;moveEnt(e,e.dux*sp,e.duy*sp,true);e.ax=e.dux;e.ay=e.duy;e.moving=true;
+    if(!e.dhit){const ccx=e.px+8,ccy=e.py+BY+BH/2;
+      for(const t of tgs){if(Math.hypot(t.cx-ccx,t.cy-ccy)<TS*2.1){e.dhit=1;if(t.self)damagePlayer({atk:e.atk*0.8,id:e.id});else if(t.ally)allyHurt(t.ally,e.atk*0.8);else if(typeof netDamage==='function')netDamage(t.pid,e.atk*0.8*foeMult(e.id));break}}}
+    if(e.bt<=0){e.bs='move';e.bcd=ph2?1.5:2.4}return}
+  if(e.bs==='beam0'){
+    e.ax=ux;e.ay=uy;
+    if(e.bt<=0){e.bs='move';e.bcd=2.0}return}
+  const want=4.4*TS;let mv=false;
+  if(bd>want+TS)mv=mobMove(e,ux,uy,spd,dt);
+  else if(bd<want-TS*1.4)mv=mobMove(e,-ux,-uy,spd*0.5,dt);
+  else mv=mobMove(e,-uy*(e.sid%2?1:-1),ux*(e.sid%2?1:-1),spd*0.45,dt);
+  e.ax=ux;e.ay=uy;
+  if(bd<2.4*TS&&e.cd<=0){e.cd=1.3;hitAll(cx,cy,TS*2.4,e.atk*0.55);sfx('hit')}
+  if(e.bcd<=0){
+    const pool=ph2?['sweep','pillars','pounce','fan','beam','beam']:['sweep','pillars','pounce','fan'];
+    const k=pool[Math.floor(Math.random()*pool.length)];
+    G.tele=G.tele||[];
+    if(k==='sweep'){e.bs='sweep0';e.bt=0.9/wk;G.tele.push({k:'warn',x:cx,y:cy,r:TS*3.8,t:0,life:0.9/wk,fn:q=>{if(!e.dead)hitAll(q.x,q.y,q.r,e.atk*0.7)}});if(ph2){e.bt=1.3/wk;G.tele.push({k:'warn',x:cx,y:cy,r:TS*6,t:0,life:1.3/wk,fn:q=>{if(!e.dead)hitAll(q.x,q.y,q.r,e.atk*0.6)}})}}
+    else if(k==='pounce'){const len=Math.min(10*TS,bd+TS*3);e.dux=ux;e.duy=uy;e.dlen=len;e.dhit=0;e.bs='dive0';e.bt=1.1/wk;G.tele.push({k:'line',x:cx,y:cy,dx:ux,dy:uy,len,w:TS*1.1,t:0,life:e.bt})}
+    else if(k==='pillars'){
+      const n=ph2?10:7;
+      for(let i=0;i<n;i++){const a=Math.random()*6.283,r=i===0?0:TS*(0.8+Math.random()*3.6);
+        const x=tg.cx+Math.cos(a)*r,y=tg.cy+Math.sin(a)*r;
+        G.tele.push({k:'warn',x,y,r:TS*1.2,t:0,life:1.2+i*0.06,fn:q=>{if(!e.dead)hitAll(q.x,q.y,q.r,e.atk*0.55)}})}
+      sfx('fogo');e.bcd=ph2?1.7:2.7}
+    else if(k==='fan'){e.bs='fan0';e.bt=0.6/wk}
+    else if(k==='beam'){
+      e.bs='beam0';e.bt=1.4;const a0=Math.atan2(uy,ux);
+      for(const da of [-0.5,0,0.5]){const bx=Math.cos(a0+da),by=Math.sin(a0+da),len=13*TS;
+        G.tele.push({k:'line',x:cx,y:cy,dx:bx,dy:by,len,w:TS*0.8,t:0,life:1.3,fn:()=>{if(!e.dead)v34Line(cx,cy,bx,by,len,TS*0.8,e.atk*0.55,e.id)}})}}
+  }
+}
+
+/* ---------- Colosso Ancestral ---------- */
+function colAI(e,dt,tgs){
+  if(e.bs==null){e.bs='move';e.bt=0;e.bcd=2.5}
+  e.immune=Math.max(0,(e.immune||0)-dt);e.stun=0;e.paral=0;e.bind=0;
+  const cx=e.px+8,cy=e.py+BY+BH/2;
+  let tg=null,bd=1e9;for(const t of tgs){const d=Math.hypot(t.cx-cx,t.cy-cy);if(d<bd){bd=d;tg=t}}
+  if(!e.bact){
+    if(tg&&bd<9*TS&&!G.fadeDir){e.bact=1;e.ai='chase';e.bs='move';e.bcd=2.2;e.bidle=0;sfx('bump');toastQ('O Colosso Ancestral desperta!');G.shake=Math.max(G.shake||0,0.6)}
+    return}
+  if(!tg||bd>24*TS||G.dead){e.bidle=(e.bidle||0)+dt;if(e.bidle>6){bossReset(e);e.ph2=0;e.ph3=0}return}
+  e.bidle=0;
+  const frac=e.hp/e.mhp;
+  if(!e.ph2&&frac<=0.66){e.ph2=1;e.bs='roar0';e.bt=1.5;e.immune=1.5;toastQ('O Colosso despedaça o chão! Guardiões acordam!');sfx('kill');G.shake=Math.max(G.shake||0,0.6);bossSummon2(e,'guardpedra',3,[60,62])}
+  if(!e.ph3&&frac<=0.33){e.ph3=1;e.bs='roar0';e.bt=1.5;e.immune=1.5;toastQ('Os olhos do Colosso brilham em roxo!');sfx('kill');G.shake=Math.max(G.shake||0,0.6)}
+  const ux=(tg.cx-cx)/(bd||1),uy=(tg.cy-cy)/(bd||1),ph2=!!e.ph2,ph3=!!e.ph3,spd=SPD[e.id]*TS*(ph3?1.5:ph2?1.2:1),wk=ph3?1.4:ph2?1.2:1;
+  e.cd=Math.max(0,e.cd-dt);e.bcd=(e.bcd||0)-dt;e.bt=(e.bt||0)-dt;
+  const hitAll=(x,y,r,atk)=>v32Boom(x,y,r,atk,e.id);
+  if(e.bs==='roar0'){if(e.bt<=0){e.bs='move';e.bcd=1.3}return}
+  if(e.bs==='fan0'){e.ax=ux;e.ay=uy;if(e.bt<=0){fnxShoot(e,ux,uy,ph3?9:7,ph3?1.5:1.2,96,0.28);e.bs='move';e.bcd=ph3?1.5:2.2}return}
+  if(e.bs==='stomp0'){if(e.bt<=0){e.bs='move';e.bcd=ph3?1.4:2.2;sfx('kill');G.shake=Math.max(G.shake||0,0.4)}return}
+  if(e.bs==='quake0'){if(e.bt<=0){e.bs='move';e.bcd=ph3?1.6:2.4;sfx('kill');G.shake=Math.max(G.shake||0,0.5)}return}
+  if(e.bs==='grid0'){if(e.bt<=0){e.bs='move';e.bcd=2.0}return}
+  if(e.bs==='dive0'){if(e.bt<=0){e.bs='dive1';e.bt=0.5;sfx('swing')}return}
+  if(e.bs==='dive1'){
+    const sp=e.dlen/0.5*dt;moveEnt(e,e.dux*sp,e.duy*sp,true);e.ax=e.dux;e.ay=e.duy;e.moving=true;
+    if(!e.dhit){const ccx=e.px+8,ccy=e.py+BY+BH/2;
+      for(const t of tgs){if(Math.hypot(t.cx-ccx,t.cy-ccy)<TS*2.4){e.dhit=1;if(t.self)damagePlayer({atk:e.atk*0.6,id:e.id});else if(t.ally)allyHurt(t.ally,e.atk*0.6);else if(typeof netDamage==='function')netDamage(t.pid,e.atk*0.6*foeMult(e.id));break}}}
+    if(e.bt<=0){e.bs='move';e.bcd=ph3?1.3:2.2}return}
+  const want=4.6*TS;let mv=false;
+  if(bd>want+TS)mv=mobMove(e,ux,uy,spd,dt);
+  else if(bd<want-TS*1.4)mv=mobMove(e,-ux,-uy,spd*0.5,dt);
+  else mv=mobMove(e,-uy*(e.sid%2?1:-1),ux*(e.sid%2?1:-1),spd*0.45,dt);
+  e.ax=ux;e.ay=uy;
+  if(bd<2.8*TS&&e.cd<=0){e.cd=1.4;hitAll(cx,cy,TS*2.8,e.atk*0.4);sfx('hit')}
+  if(e.bcd<=0){
+    const pool=ph3?['stomp','boulders','charge','fan','quake','grid','grid']:ph2?['stomp','boulders','charge','fan','quake']:['stomp','boulders','charge','fan'];
+    const k=pool[Math.floor(Math.random()*pool.length)];
+    G.tele=G.tele||[];
+    if(k==='stomp'){e.bs='stomp0';e.bt=1.0/wk;G.tele.push({k:'warn',x:cx,y:cy,r:TS*3.8,t:0,life:1.0/wk,fn:q=>{if(!e.dead)hitAll(q.x,q.y,q.r,e.atk*0.55)}})}
+    else if(k==='boulders'){
+      const n=ph3?12:ph2?10:8;
+      for(let i=0;i<n;i++){const a=Math.random()*6.283,r=i<2?TS*Math.random()*0.8:TS*(0.8+Math.random()*4.4);
+        const x=tg.cx+Math.cos(a)*r,y=tg.cy+Math.sin(a)*r;
+        G.tele.push({k:'warn',x,y,r:TS*1.2,t:0,life:1.2+i*0.07,fn:q=>{if(!e.dead)hitAll(q.x,q.y,q.r,e.atk*0.4)}})}
+      sfx('fogo');e.bcd=ph3?1.8:2.8}
+    else if(k==='charge'){const len=Math.min(12*TS,bd+TS*3);e.dux=ux;e.duy=uy;e.dlen=len;e.dhit=0;e.bs='dive0';e.bt=1.2/wk;G.tele.push({k:'line',x:cx,y:cy,dx:ux,dy:uy,len,w:TS*1.3,t:0,life:e.bt})}
+    else if(k==='fan'){e.bs='fan0';e.bt=0.6/wk}
+    else if(k==='quake'){e.bs='quake0';e.bt=1.5/wk;G.tele.push({k:'warn',x:cx,y:cy,r:TS*7,t:0,life:1.5/wk,fn:q=>{if(!e.dead)hitAll(q.x,q.y,q.r,e.atk*0.5)}})}
+    else if(k==='grid'){
+      e.bs='grid0';e.bt=2.2;const [gx,gy]=[tg.cx,tg.cy];
+      for(let i=-2;i<=2;i++){
+        const ox=gx+i*TS*2.6,oy=gy+i*TS*2.6;
+        G.tele.push({k:'line',x:ox,y:gy-TS*9,dx:0,dy:1,len:TS*18,w:TS*0.8,t:0,life:1.4+Math.abs(i)*0.1,fn:()=>{if(!e.dead)v34Line(ox,gy-TS*9,0,1,TS*18,TS*0.8,e.atk*0.4,e.id)}});
+        G.tele.push({k:'line',x:gx-TS*9,y:oy,dx:1,dy:0,len:TS*18,w:TS*0.8,t:0,life:1.9+Math.abs(i)*0.1,fn:()=>{if(!e.dead)v34Line(gx-TS*9,oy,1,0,TS*18,TS*0.8,e.atk*0.4,e.id)}})}
+    }
+  }
+}
+
+/* ---------- fantasmas dos chefes: Esfinge de Areia e Colosso de Pedra ---------- */
+GHI.push('esfinge');NEWKS.add('esfinge');GHI.push('colosso');NEWKS.add('colosso');
+GHK.esfinge={id:12,n:'Esfinge de Areia',rar:'l',base:2,cd1:4,boss:1,
+  d:'Uma pequena esfinge de areia dourada, nascida do enigma da guardiã do oásis. Só aparece para quem derrota a Esfinge nas ruínas do Deserto Verdejante.',
+  abil:[{n:'Rajada de areia',s:'Rajada',lv:1,cost:8,d:'Um cone de areia (4,5 tiles) na direção da mira: dano, empurrão e lentidão por 3s. A bolinha de mira escolhe a direção; a mira travada não funciona. Gasta 8 de estamina. Recarga de 4s.'},
+    {n:'Enigma',s:'Enigma',lv:5,cd:28,cost:18,d:'A esfinge lança um enigma: inimigos num raio de 4,5 tiles ficam paralisados por 2,5s e sofrem dano. Nenhuma mira funciona. Gasta 18 de estamina. Recarga de 28s.'}]};
+GHK.colosso={id:13,n:'Colosso de Pedra',rar:'m',base:2,cd1:6,boss:1,
+  d:'Um golem em miniatura, feito das pedras do templo, com olhos roxos. Só aparece para quem derrota o Colosso Ancestral, no fundo do Templo Antigo.',
+  abil:[{n:'Punho ancestral',s:'Punho',lv:1,cost:10,d:'O colosso desce o punho à sua frente (2,4 tiles de raio): dano muito alto, empurra e atordoa por 1,2s. A bolinha de mira escolhe a direção; a mira travada não funciona. Gasta 10 de estamina. Recarga de 6s.'},
+    {n:'Terremoto ancestral',s:'Terremoto',lv:5,cd:40,cost:25,d:'O chão treme num raio de 6 tiles: inimigos sofrem dano, são empurrados e ficam lentos por 4s. Você ganha 1,5s de invulnerabilidade e recupera 10% da vida. Nenhuma mira funciona. Gasta 25 de estamina. Recarga de 40s.'}]};
+Object.assign(GAIM,{esfinge:['dot','none'],colosso:['dot','none']});
+function drawEsfingeG(c,x,y,fl,t){
+  fl=fl||1;const r=(col,a,b,w,h)=>{c.fillStyle=col;c.fillRect(x+(fl>0?a:-a-w),y+b,w,h)};
+  const bob=Math.sin(t*4)>0?0:1,tw=Math.sin(t*6)*1.5;
+  r('#9a7430',-10,2,4,5);r('#9a7430',-3,2,3,5);r('#9a7430',4,2,3,5);r('#9a7430',9,2,3,5);
+  r('#d8b060',-11,-5+bob,22,9);r('#f4dc98',-9,-4+bob,18,3);r('#9a7430',-11,3+bob,22,2);
+  r('#d8b060',8,-12+bob,8,9);r('#2a5aa8',7,-13+bob,10,2);r('#e8c84a',7,-12+bob,10,1);r('#f4dc98',9,-10+bob,5,4);r('#fff',12,-9+bob,2,2);r('#101010',13,-9+bob,1,1);
+  r('#d8b060',-14,-2+bob+tw,4,2);r('#9a7430',-16,-2+bob+tw,2,2);
+  r('#6ac8ff',4,-6+bob,3,1);
+}
+function drawColossoG(c,x,y,fl,t){
+  fl=fl||1;const r=(col,a,b,w,h)=>{c.fillStyle=col;c.fillRect(x+(fl>0?a:-a-w),y+b,w,h)};
+  const bob=Math.sin(t*3)>0?0:1,gl=0.5+0.5*Math.sin(t*5);
+  r('#3a3a2a',-8,4,6,6);r('#3a3a2a',2,4,6,6);r('#5a5a40',-9,3,7,5);r('#5a5a40',2,3,7,5);
+  r('#6a6a4c',-9,-6+bob,18,11);r('#9a9a74',-7,-5+bob,14,3);r('#3a3a2a',-9,3+bob,18,2);r('#d8b43a',-3,-2+bob,6,1);r('#d8b43a',-3,1+bob,6,1);
+  r('#5a5a40',-14,-4+bob,5,10);r('#5a5a40',9,-4+bob,5,10);r('#7a7a58',-14,-4+bob,5,3);r('#7a7a58',9,-4+bob,5,3);
+  r('#6a6a4c',-5,-14+bob,10,8);r('#9a9a74',-4,-13+bob,8,2);r('#24241a',-4,-10+bob,8,2);
+  c.fillStyle='rgba(160,100,255,'+(0.6+0.4*gl)+')';c.fillRect(Math.round(x+(fl>0?-3:1)),Math.round(y-10+bob),2,1);c.fillRect(Math.round(x+(fl>0?1:-3)),Math.round(y-10+bob),2,1);
+}
+function esfH1(){
+  if(!payCost(8)){setCd('fantasma',0,0.25);return true}
+  const d=gDir('dot'),[cx,cy]=pcen();faceTo(d);const atk=gAtk()*2.4;
+  mobsIn(cx,cy,4.5*TS,(m,dx,dy,dist)=>{const [ux,uy]=unit(dx||0.01,dy);if(dist>TS*1.4&&(ux*d[0]+uy*d[1])<0.62)return;
+    hitMob(m,atk,{sp:'fantasma'},{push:{vx:ux*(m.pvp?80:140),vy:uy*(m.pvp?80:140),t:0.2}});m.slow=Math.max(m.slow||0,3)});
+  for(let i=0;i<14;i++){const a=Math.atan2(d[1],d[0])+(Math.random()-.5)*1.1,s=70+Math.random()*80;G.vfx.push({k:'spark',x:cx+d[0]*10,y:cy+d[1]*10,vx:Math.cos(a)*s,vy:Math.sin(a)*s,t:0,life:0.35+Math.random()*0.2,c:Math.random()<.5?'#e8c070':'#f4dca0'})}
+  sfx('swing');setCd('fantasma',0,4);
+  gxSend({k:'fbr',x:Math.round(cx),y:Math.round(cy),ux:d[0],uy:d[1],len:4.5*TS,l:0.4});
+  return true;
+}
+function esfH2(){
+  if(!payCost(18)){setCd('fantasma',1,0.25);return true}
+  const [cx,cy]=pcen(),atk=gAtk()*1.2;
+  mobsIn(cx,cy,4.5*TS,(m)=>{hitMob(m,atk,{sp:'fantasma'},{stun:2.5,paral:2.5})});
+  bigBoom(cx,cy,4.5*TS);sfx('kill');G.shake=Math.max(G.shake||0,0.2);setCd('fantasma',1,28);
+  gxSend({k:'bex',x:Math.round(cx),y:Math.round(cy),R:Math.round(4.5*TS),l:0.45});
+  return true;
+}
+function colH1(){
+  if(!payCost(10)){setCd('fantasma',0,0.25);return true}
+  const d=gDir('dot'),[cx,cy]=pcen(),px=cx+d[0]*TS*2.5,py=cy+d[1]*TS*2.5;faceTo(d);const atk=gAtk()*4.2;
+  mobsIn(px,py,2.4*TS,(m,dx,dy)=>{const [ux,uy]=unit(dx||0.01,dy);hitMob(m,atk,{sp:'fantasma'},{push:{vx:ux*(m.pvp?90:170),vy:uy*(m.pvp?90:170),t:0.22},stun:1.2})});
+  bigBoom(px,py,2.4*TS);sfx('kill');G.shake=Math.max(G.shake||0,0.3);setCd('fantasma',0,6);
+  gxSend({k:'bex',x:Math.round(px),y:Math.round(py),R:Math.round(2.4*TS),l:0.45});
+  return true;
+}
+function colH2(){
+  if(!payCost(25)){setCd('fantasma',1,0.25);return true}
+  const [cx,cy]=pcen(),atk=gAtk()*2.5;
+  mobsIn(cx,cy,6*TS,(m,dx,dy)=>{const [ux,uy]=unit(dx||0.01,dy);hitMob(m,atk,{sp:'fantasma'},{push:{vx:ux*(m.pvp?100:190),vy:uy*(m.pvp?100:190),t:0.25}});m.slow=Math.max(m.slow||0,4)});
+  bigBoom(cx,cy,6*TS);G.inv=Math.max(G.inv||0,1.5);healPct(0.1);sfx('kill');G.shake=Math.max(G.shake||0,0.5);setCd('fantasma',1,40);
+  gxSend({k:'bex',x:Math.round(cx),y:Math.round(cy),R:Math.round(6*TS),l:0.5});
+  return true;
+}
+Object.assign(NK,{esfinge:[{tap:esfH1},{tap:esfH2}],colosso:[{tap:colH1},{tap:colH2}]});
+
+/* ===== v0.34 (parte 3): Campos Áridos, Deserto Verdejante e Ruínas da Esfinge ===== */
+(function(){
+const dClr=(m,cx,cy,r,gt)=>{for(let y=cy-r;y<=cy+r;y++)for(let x=cx-r;x<=cx+r;x++)if(inb(m,x,y)&&x>0&&y>0&&x<m.w-1&&y<m.h-1)m.t[y][x]=gt};
+const dBlock=[T.QCC,T.QDK,T.QOP,T.QRW,T.QJT,T.QZW,T.QTP,T.TR,T.PM,T.PR];
+const dNpc=(m,gt,n)=>{dClr(m,n.x,n.y,0,gt);for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const x=n.x+i,y=n.y+j;if(inb(m,x,y)&&dBlock.includes(m.t[y][x])&&x>0&&y>0&&x<m.w-1&&y<m.h-1)m.t[y][x]=gt}m.npcs.push(n)};
+const dSign=(m,gt,x,y,lines)=>{dClr(m,x,y,0,gt);put(m,x,y,T.SG);m.talk[x+','+y]=lines};
+const dFire=(m,gt,x,y,lines)=>{dClr(m,x,y,2,gt);put(m,x,y,T.FG);m.talk[x+','+y]={heal:true,lines:lines||['Você descansa junto à fogueira.','PV restaurados!']}};
+const dPick=(m,rg,list,n,x0,x1,y0,y1,avoid,minD,gts)=>{
+  const pool=list.filter(([x,y])=>x>=x0&&x<=x1&&y>=y0&&y<=y1&&gts.includes(m.t[y][x])&&!avoid.some(a=>Math.hypot(a[0]-x,a[1]-y)<a[2]));
+  const out=[];for(let t=0;t<800&&out.length<n&&pool.length;t++){const c=pool[Math.floor(rg()*pool.length)];
+    if(out.some(o=>Math.hypot(o[0]-c[0],o[1]-c[1])<minD))continue;out.push(c);avoid.push([c[0],c[1],minD])}
+  return out};
+const dChest=(m,gt,x,y,c)=>{dClr(m,x,y,1,gt);put(m,x,y,T.CH);m.chests[x+','+y]=c};
+const dMirage=(m,gt,x,y)=>{dClr(m,x,y,1,gt);put(m,x,y,T.CH);m.act=m.act||{};m.act[x+','+y]='v34:mir:'+x+','+y};
+
+/* ---------- Campos Áridos ---------- */
+function genAridos(seed){
+  const W=64,H=30,m=mkMap('aridos','Campos Áridos',W,H,T.QSD,'aridos'),rg=rngf(seed);
+  m.combat=true;m.mirage=['raposa','javali'];m.mirageLv=[16,19];m.act={};
+  for(let x=0;x<W;x++){put(m,x,0,T.QDK);put(m,x,H-1,T.QDK)}for(let y=0;y<H;y++){put(m,0,y,T.QDK);put(m,W-1,y,T.QDK)}
+  for(const y of [14,15]){put(m,0,y,T.QSD);put(m,W-1,y,T.QSD)}
+  const FIRES=[[10,12],[32,19],[52,10]];
+  const far=(x,y,d)=>FIRES.every(c=>Math.hypot(c[0]-x,c[1]-y)>d)&&Math.hypot(x-1,y-14.5)>d&&Math.hypot(x-62,y-14.5)>d;
+  scatter(m,seed+1,T.QSD,T.QCC,0.05,(x,y)=>far(x,y,4)&&!(y>=13&&y<=16&&(x<6||x>57)));
+  scatter(m,seed+2,T.QSD,T.QDK,0.03,(x,y)=>far(x,y,4)&&!(y>=13&&y<=16&&(x<6||x>57)));
+  for(let x=1;x<W-1;x++)for(const y of [14,15]){if(x<4||x>59){put(m,x,y,T.QSD)}}
+  for(const [x,y] of FIRES)dFire(m,T.QSD,x,y);
+  dNpc(m,T.QSD,{id:'tarik',name:'Nômade Tarik',x:12,y:13,dir:2,look:[2,1,4,6,3,1,2],wander:0,quest:'ar1',lines:['A tempestade de areia vem em ondas. Fique perto de uma fogueira e ela não faz mal.','Cuidado com baús que tremem no calor: são miragens e viram monstros quando você abre!','Mais a leste fica o Deserto Verdejante. Dizem que lá tem um lago de verdade.']});
+  dSign(m,T.QSD,3,12,['Campos Áridos.','Leste: Deserto Verdejante. Oeste: Campos Dourados.','Tempestades de areia vêm em ciclos. Abrigue-se junto das fogueiras.']);
+  dSign(m,T.QSD,60,16,['Deserto Verdejante, logo à frente.','Baús que tremem no calor podem ser miragens.']);
+  m.spawn={x:2,y:14};return m;
+}
+let aridos=null,aReal=[[2,14],[61,14],[11,13],[32,18],[52,9]];
+for(let seed=201;seed<700;seed++){
+  const m=genAridos(seed),R=reachFrom(m,2,14);
+  if(aReal.every(([x,y])=>R.has(x,y))){aridos=m;break}
+}
+if(!aridos)throw new Error('aridos: sem semente válida');
+{
+  const m=aridos,rg=rngf(77),R=reachFrom(m,2,14),GT=[T.QSD];
+  const avoid=[[2,14,9],[61,14,9],[10,12,6],[32,19,6],[52,10,6]];
+  const picks=(x0,x1,n)=>dPick(m,rg,R.list,n,x0,x1,2,27,avoid,5,GT);
+  const segs=[[3,22,[['javali',[12,14],3],['rato',[12,13],3],['abutre',[14,16],2]]],[23,42,[['javali',[13,15],3],['raposa',[15,17],3],['abutre',[15,17],3],['rato',[13,14],2]]],[43,61,[['raposa',[16,18],3],['abutre',[16,18],3],['javali',[14,15],2],['rato',[13,14],2]]]];
+  for(const [x0,x1,list] of segs)for(const [id,lv,n] of list)addMobs(m,id,lv,picks(x0,x1,n),id==='raposa'?5:4);
+  const sp=dPick(m,rg,R.list,6,3,61,2,27,avoid,7,GT);
+  const real=[{coins:240},{item:'Poção Grande',n:2},{coins:380}];
+  sp.slice(0,3).forEach(([x,y],i)=>dChest(m,T.QSD,x,y,real[i]));
+  sp.slice(3,6).forEach(([x,y])=>dMirage(m,T.QSD,x,y));
+  /* garante que nada ficou preso depois de limpar em volta dos baús */
+  const R2=reachFrom(m,2,14);if(!aReal.every(([x,y])=>R2.has(x,y)))throw new Error('aridos: ficou bloqueado');
+}
+{const f=MAPS.fields;put(f,39,21,T.G);put(f,39,22,T.G);
+ f.warps.push({x:39,y:21,to:'aridos',tx:1,ty:14,dir:3},{x:39,y:22,to:'aridos',tx:1,ty:15,dir:3});
+ f.talk['38,20']=f.talk['38,20']||undefined;delete f.talk['38,20'];
+ aridos.warps.push({x:0,y:14,to:'fields',tx:38,ty:21,dir:2},{x:0,y:15,to:'fields',tx:38,ty:22,dir:2},
+   {x:63,y:14,to:'deserto',tx:1,ty:46,dir:3},{x:63,y:15,to:'deserto',tx:1,ty:47,dir:3})}
+
+/* ---------- Deserto Verdejante ---------- */
+function genDeserto(seed){
+  const W=64,H=58,m=mkMap('deserto','Deserto Verdejante',W,H,T.QSD,'oasis'),rg=rngf(seed);
+  m.combat=true;
+  /* oásis: grama dentro de uma mancha grande, areia fora */
+  for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){
+    const d=Math.hypot((x-33)/27,(y-30)/25)+(rg()-0.5)*0.22;
+    if(d<0.92)m.t[y][x]=T.QOG}
+  for(let x=0;x<W;x++){put(m,x,0,T.QDK);put(m,x,H-1,T.QDK)}for(let y=0;y<H;y++){put(m,0,y,T.QDK);put(m,W-1,y,T.QDK)}
+  for(const y of [46,47]){put(m,0,y,T.QSD);put(m,1,y,T.QSD);put(m,2,y,T.QSD)}
+  /* lago */
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const d=Math.hypot((x-33)/9.5,(y-34)/6.2)+(rg()-0.5)*0.14;if(d<1)m.t[y][x]=T.W}
+  /* ruínas ao norte: fachada e praça */
+  for(let y=3;y<=12;y++)for(let x=22;x<=43;x++)m.t[y][x]=T.QRF;
+  for(let x=22;x<=43;x++){m.t[3][x]=T.QRW;m.t[4][x]=T.QRW;m.t[5][x]=T.QRW}
+  for(let y=3;y<=12;y++){m.t[y][22]=T.QRW;m.t[y][43]=T.QRW}
+  for(const x of [32,33]){m.t[3][x]=T.QRF;m.t[4][x]=T.QRF;m.t[5][x]=T.QRF}
+  for(let x=22;x<=43;x++){if(x<31||x>34)m.t[12][x]=(x%3===0)?T.QRW:T.QRF}
+  for(const [x,y] of [[26,8],[29,8],[36,8],[39,8],[26,11],[39,11]])m.t[y][x]=T.QTP;
+  for(const x of [32,33]){m.t[12][x]=T.QRF;m.t[13][x]=T.QRF}
+  /* palmeiras e pedras */
+  const far=(x,y,d)=>FIRES.every(c=>Math.hypot(c[0]-x,c[1]-y)>d);
+  const FIRES=[[5,44],[16,10],[48,38]];
+  const keep=(x,y)=>!(y<=14&&x>=21&&x<=44)&&!(y>=44&&y<=49&&x<=8);
+  for(let y=2;y<H-2;y++)for(let x=2;x<W-2;x++){
+    const t=m.t[y][x];if(!keep(x,y)||!far(x,y,4))continue;
+    if(t===T.QOG&&rg()<0.07)m.t[y][x]=T.QOP;
+    else if(t===T.QSD&&rg()<0.035)m.t[y][x]=rg()<0.6?T.QCC:T.QDK}
+  /* a margem do lago ganha areia */
+  for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){if(m.t[y][x]!==T.W&&[[1,0],[-1,0],[0,1],[0,-1]].some(([a,b])=>inb(m,x+a,y+b)&&m.t[y+b][x+a]===T.W)&&m.t[y][x]===T.QOG&&rg()<0.6)m.t[y][x]=T.QSD}
+  for(const [x,y] of FIRES)dFire(m,m.t[y][x]===T.W?T.QOG:(m.t[y][x]===T.QSD?T.QSD:T.QOG),x,y);
+  dNpc(m,T.QOG,{id:'safira',name:'Exploradora Safira',x:7,y:44,dir:0,look:[1,0,5,7,2,3,1],wander:0,act:'dchain',lines:['...']});
+  dSign(m,T.QOG,4,48,['Deserto Verdejante.','Oásis de verdade no meio do deserto. Cuidado com o que vive na água.','Ruínas da Esfinge ao norte, depois do lago.']);
+  dSign(m,T.QRF,30,13,['Ruínas da Esfinge.','Aqui descansa a guardiã do oásis. Ela desperta com visitantes.']);
+  dClr(m,28,23,0,T.QOG);
+  m.spawn={x:2,y:46};return m;
+}
+let desert=null;
+{
+  const need=[[1,46],[8,44],[16,11],[32,13],[48,39],[33,12],[32,2]];
+  for(let seed=301;seed<900;seed++){
+    const m=genDeserto(seed),R=reachFrom(m,1,46);
+    if(need.filter(([x,y])=>!R.has(x,y)).length===0&&R.list.length>1500){desert=m;break}
+  }
+}
+if(!desert)throw new Error('deserto: sem semente válida');
+{
+  const m=desert,rg=rngf(91),R=reachFrom(m,1,46);
+  const avoid=[[1,46,10],[7,44,6],[16,10,6],[48,38,6],[32,13,8]];
+  const G1=[T.QOG,T.QSD],GO=[T.QOG];
+  const nearW=(x,y)=>[[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1],[2,0],[-2,0],[0,2],[0,-2]].some(([a,b])=>inb(m,x+a,y+b)&&m.t[y+b][x+a]===T.W);
+  const shore=R.list.filter(([x,y])=>nearW(x,y));
+  const P=(arr,n,y0,y1,x0,x1,min,gts)=>dPick(m,rg,arr,n,x0,x1,y0,y1,avoid,min,gts||G1);
+  addMobs(m,'planta',[25,29],P(shore,6,26,44,18,48,4),0);
+  addMobs(m,'croc',[30,34],P(shore,4,26,46,18,50,4),3);
+  addMobs(m,'macaco',[26,30],P(R.list,6,16,50,3,22,5).concat(P(R.list,5,16,50,44,61,5)),5);
+  addMobs(m,'sentinela',[30,34],P(R.list,4,6,12,23,42,4).concat(P(R.list,4,14,28,14,52,5)),4);
+  const sp=P(R.list,5,6,54,4,60,8,GO);
+  const ch=[{coins:450},{item:'Poção Grande',n:3},{coins:700},{item:'Poção Grande',n:2},{coins:520}];
+  sp.forEach(([x,y],i)=>dChest(m,T.QOG,x,y,ch[i]));
+  m.warps.push({x:0,y:46,to:'aridos',tx:62,ty:14,dir:2},{x:0,y:47,to:'aridos',tx:62,ty:15,dir:2},
+    {x:32,y:3,to:'ruinas',tx:16,ty:28,dir:1},{x:33,y:3,to:'ruinas',tx:17,ty:28,dir:1});
+}
+
+/* ---------- Ruínas da Esfinge (arena) ---------- */
+{
+  const W=34,H=30,c=mkMap('ruinas','Ruínas da Esfinge',W,H,T.QRF,'ruinas',true);
+  c.combat=true;c.nc=true;c.nr=true;
+  for(let x=0;x<W;x++){put(c,x,0,T.QRW);put(c,x,H-1,T.QRW)}for(let y=0;y<H;y++){put(c,0,y,T.QRW);put(c,W-1,y,T.QRW)}
+  for(let x=0;x<W;x++){put(c,x,1,T.QRW)}
+  for(const [x,y] of [[5,5],[28,5],[5,13],[28,13],[5,21],[28,21],[10,9],[23,9],[10,18],[23,18]])put(c,x,y,T.QTP);
+  for(let y=2;y<H-1;y++){put(c,1,y,T.QRW);put(c,W-2,y,T.QRW)}
+  put(c,16,H-1,T.QRF);put(c,17,H-1,T.QRF);
+  addMobs(c,'esfinge',[40,40],[[17,8]],7);
+  c.warps.push({x:16,y:29,to:'deserto',tx:32,ty:4,dir:0},{x:17,y:29,to:'deserto',tx:33,ty:4,dir:0});
+  c.spawn={x:16,y:28};
+}
+
+})();
+
+/* ===== v0.34 (parte 4): Ilha do Templo Antigo, templo (5 salas), Capitão Bento, músicas e mapa-múndi ===== */
+(function(){
+  const dClr=(m,cx,cy,r,gt)=>{for(let y=cy-r;y<=cy+r;y++)for(let x=cx-r;x<=cx+r;x++)if(inb(m,x,y)&&x>0&&y>0&&x<m.w-1&&y<m.h-1)m.t[y][x]=gt};
+  const blockers=[T.QJT,T.QZW,T.QTP,T.QCC,T.PM];
+  const nNpc=(m,gt,n)=>{dClr(m,n.x,n.y,0,gt);for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const x=n.x+i,y=n.y+j;if(inb(m,x,y)&&m.t[y][x]===T.QJT)m.t[y][x]=gt}m.npcs.push(n)};
+  const nSign=(m,gt,x,y,lines)=>{dClr(m,x,y,0,gt);put(m,x,y,T.SG);m.talk[x+','+y]=lines};
+  const nFire=(m,gt,x,y,lines)=>{dClr(m,x,y,2,gt);put(m,x,y,T.FG);m.talk[x+','+y]={heal:true,lines:lines||['Você descansa junto à fogueira.','PV restaurados!']}};
+  const nChest=(m,gt,x,y,c)=>{dClr(m,x,y,1,gt);put(m,x,y,T.CH);m.chests[x+','+y]=c};
+  const pk=(m,rg,list,n,x0,x1,y0,y1,avoid,minD,gts)=>{
+    const pool=list.filter(([x,y])=>x>=x0&&x<=x1&&y>=y0&&y<=y1&&gts.includes(m.t[y][x])&&!avoid.some(a=>Math.hypot(a[0]-x,a[1]-y)<a[2]));
+    const out=[];for(let t=0;t<800&&out.length<n&&pool.length;t++){const c=pool[Math.floor(rg()*pool.length)];
+      if(out.some(o=>Math.hypot(o[0]-c[0],o[1]-c[1])<minD))continue;out.push(c);avoid.push([c[0],c[1],minD])}
+    return out};
+
+  /* ---------- exterior: Ilha do Templo Antigo ---------- */
+  function genIsle(seed){
+    const W=60,H=48,m=mkMap('ilhatemplo','Ilha do Templo Antigo',W,H,T.W,'ilhatemplo'),rg=rngf(seed);
+    m.combat=true;
+    for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+      const d=Math.hypot((x-32)/26,(y-27)/19)+(rg()-0.5)*0.13;
+      if(d<1)m.t[y][x]=T.SA;if(d<0.82)m.t[y][x]=T.QJG}
+    /* templo ao norte */
+    for(let y=3;y<=11;y++)for(let x=21;x<=41;x++)m.t[y][x]=T.QZW;
+    for(let y=12;y<=19;y++)for(let x=20;x<=42;x++)m.t[y][x]=T.QZF;
+    for(const x of [30,31])m.t[11][x]=T.QZF;
+    for(const [x,y] of [[23,14],[27,14],[34,14],[38,14],[23,18],[38,18]])m.t[y][x]=T.QTP;
+    /* píer de chegada */
+    for(let x=2;x<=8;x++){m.t[26][x]=T.PR;m.t[27][x]=T.PR}
+    /* árvores */
+    const FIRES=[[14,27],[31,22]];
+    const keepOut=(x,y)=>(y>=2&&y<=20&&x>=19&&x<=43)||(x<=16&&y>=23&&y<=30)||FIRES.some(c=>Math.hypot(c[0]-x,c[1]-y)<3.5);
+    for(let y=2;y<H-2;y++)for(let x=2;x<W-2;x++)if(m.t[y][x]===T.QJG&&!keepOut(x,y)&&rg()<0.15)m.t[y][x]=T.QJT;
+    for(let y=2;y<H-2;y++)for(let x=2;x<W-2;x++)if(m.t[y][x]===T.SA&&!keepOut(x,y)&&rg()<0.02)m.t[y][x]=T.PM;
+    for(const [x,y] of FIRES)nFire(m,T.QJG,x,y);
+    nNpc(m,T.SA,{id:'bento2',name:'Capitão Bento',x:10,y:26,dir:2,look:[3,0,4,4,3,0,0],wander:0,act:'bentoback',lines:['...']});
+    nNpc(m,T.QJG,{id:'quiroz',name:'Prof. Quiroz',x:15,y:25,dir:0,look:[0,1,3,2,1,0,1],wander:0,lines:['Sou o Prof. Quiroz. Estudo este templo há anos, mas só chego até a entrada.','Lá dentro são três provas: runas que pedem uma ordem, placas que se apagam se você demorar e braseiros que testam a memória.','No fundo mora o Colosso Ancestral. Ele muda de forma três vezes. Leve poções!']});
+    nSign(m,T.QJG,29,21,['TEMPLO ANTIGO','Só entra quem passa nas três provas. No fundo, o Colosso espera.']);
+    nSign(m,T.SA,12,26,['Praia do Templo.','O Capitão Bento espera no píer para levar você de volta.']);
+    m.spawn={x:7,y:26};return m;
+  }
+  let isle=null;
+  for(let seed=401;seed<900;seed++){
+    const m=genIsle(seed),R=reachFrom(m,7,26);
+    if([[30,12],[31,12],[14,28],[15,26],[31,23],[10,27],[30,11]].every(([x,y])=>R.has(x,y))&&R.list.length>1100){isle=m;break}
+  }
+  if(!isle)throw new Error('ilhatemplo: sem semente válida');
+  {
+    const m=isle,rg=rngf(55),R=reachFrom(m,7,26);
+    const avoid=[[7,26,9],[10,26,5],[14,27,6],[31,22,6],[30.5,12,5]];
+    const JG=[T.QJG],ALL=[T.QJG,T.SA],TF=[T.QZF];
+    addMobs(m,'macacog',[56,60],pk(m,rg,R.list,4,4,28,22,44,avoid,5,JG).concat(pk(m,rg,R.list,2,40,56,22,44,avoid,5,JG)),5);
+    addMobs(m,'aranhag',[58,62],pk(m,rg,R.list,4,32,56,22,44,avoid,5,JG).concat(pk(m,rg,R.list,2,10,30,10,22,avoid,5,JG)),5);
+    addMobs(m,'guardpedra',[60,64],pk(m,rg,R.list,4,22,41,13,19,avoid,5,TF),4);
+    addMobs(m,'fanttemplo',[60,64],pk(m,rg,R.list,3,20,42,13,19,avoid,5,TF).concat(pk(m,rg,R.list,2,44,56,12,28,avoid,5,JG)),5);
+    const sp=pk(m,rg,R.list,4,8,56,8,44,avoid,9,JG),ch=[{coins:900},{item:'Poção Grande',n:4},{coins:1300},{item:'Poção Grande',n:3}];
+    sp.forEach(([x,y],i)=>nChest(m,T.QJG,x,y,ch[i]));
+    m.warps.push({x:30,y:11,to:'templo1',tx:19,ty:30,dir:1},{x:31,y:11,to:'templo1',tx:20,ty:30,dir:1});
+  }
+
+  /* ---------- salas do templo ---------- */
+  const tRoom=(id,name,W,H,music)=>{
+    const m=mkMap(id,name,W,H,T.QZF,music,true);m.combat=true;m.nc=true;m.nr=true;
+    for(let x=0;x<W;x++){put(m,x,0,T.QZW);put(m,x,H-1,T.QZW)}for(let y=0;y<H;y++){put(m,0,y,T.QZW);put(m,W-1,y,T.QZW)}
+    return m};
+  const wallRow=(m,y,gx,gate)=>{for(let x=1;x<m.w-1;x++)put(m,x,y,T.QZW);for(const x of gx){put(m,x,y,T.QGT)}gate.push(...gx.map(x=>[x,y]))};
+  const pillars=(m,list)=>{for(const [x,y] of list)put(m,x,y,T.QTP)};
+  const open2=(m,x,y)=>{put(m,x,y,T.QZF);put(m,x+1,y,T.QZF)};
+
+  /* 1: Átrio das Runas */
+  {
+    const m=tRoom('templo1','Templo Antigo: Átrio das Runas',40,32,'templo');m.act={};
+    const gate=[];wallRow(m,13,[19,20],gate);
+    open2(m,19,31);open2(m,19,0);
+    pillars(m,[[10,16],[29,16],[10,24],[29,24],[14,20],[25,20],[5,5],[34,5],[5,10],[34,10]]);
+    const st=[[6,17],[33,17],[6,27],[33,27]],tl=[T.QR0,T.QR1,T.QR2,T.QR3];
+    st.forEach(([x,y],i)=>{dClr(m,x,y,0,T.QZF);put(m,x,y,tl[i]);m.act[x+','+y]='v34:rune:0:'+i});
+    m.puz=[{type:'runes',stones:st,cols:['#ffd84a','#bfe6ff','#6aff8a','#ff6a5a'],order:[1,3,0,2],gate}];
+    put(m,19,29,T.SG);m.talk['19,29']=['MURAL DAS RUNAS','"Quando o dia morre, ela desperta. Depois, aquele que tudo vê abre os olhos. Então nasce o rei do dia. Por último, a pequena luz que nunca se apaga."','As runas: Sol (dourada, noroeste), Lua (azul, nordeste), Estrela (verde, sudoeste), Olho (vermelha, sudeste).'];
+    put(m,19,24,T.QZF);
+    dClr(m,19,5,0,T.QZF);m.chests['12,6']={coins:600};put(m,12,6,T.CH);m.chests['27,6']={item:'Poção Grande',n:3};put(m,27,6,T.CH);
+    const rg=rngf(61),L=reachFrom(m,19,30),avoid=[[19,30,8],[6,17,3],[33,17,3],[6,27,3],[33,27,3],[19,29,2]],A=[T.QZF];
+    addMobs(m,'guardpedra',[60,62],pk(m,rg,L.list,3,2,37,15,29,avoid,6,A),4);
+    addMobs(m,'fanttemplo',[60,62],pk(m,rg,L.list,3,2,37,15,29,avoid,6,A),5);
+    addMobs(m,'aranhag',[58,60],pk(m,rg,L.list,2,2,37,15,29,avoid,6,A),4);
+    m.warps.push({x:19,y:31,to:'ilhatemplo',tx:30,ty:12,dir:0},{x:20,y:31,to:'ilhatemplo',tx:31,ty:12,dir:0},
+      {x:19,y:0,to:'templo2',tx:19,ty:30,dir:1},{x:20,y:0,to:'templo2',tx:20,ty:30,dir:1});
+    m.spawn={x:19,y:30};
+  }
+  /* 2: Câmara das Placas */
+  {
+    const m=tRoom('templo2','Templo Antigo: Câmara das Placas',40,32,'templo');
+    const gate=[];wallRow(m,13,[19,20],gate);
+    open2(m,19,31);open2(m,19,0);
+    pillars(m,[[12,17],[27,17],[12,25],[27,25],[19,21],[8,21],[31,21],[5,5],[34,5],[9,9],[30,9]]);
+    const pl=[[5,26],[5,16],[34,21]];
+    for(const [x,y] of pl){dClr(m,x,y,0,T.QZF);put(m,x,y,T.QPL)}
+    m.puz=[{type:'plates',plates:pl,time:65,gate}];
+    put(m,19,28,T.SG);m.talk['19,28']=['MURAL DAS PLACAS','"Três placas despertam o portão, mas a luz é fraca: some em pouco tempo se você hesitar. Corra, lute, e não olhe para trás."'];
+    m.chests['14,6']={coins:800};put(m,14,6,T.CH);m.chests['25,6']={item:'Poção Grande',n:3};put(m,25,6,T.CH);
+    const rg=rngf(62),L=reachFrom(m,19,30),avoid=[[19,30,8],[5,26,2],[5,16,2],[34,21,2],[19,28,2]],A=[T.QZF];
+    addMobs(m,'macacog',[60,62],pk(m,rg,L.list,3,2,37,15,29,avoid,6,A),4);
+    addMobs(m,'aranhag',[60,62],pk(m,rg,L.list,3,2,37,15,29,avoid,6,A),4);
+    addMobs(m,'guardpedra',[62,64],pk(m,rg,L.list,2,2,37,15,29,avoid,6,A),4);
+    addMobs(m,'fanttemplo',[62,64],pk(m,rg,L.list,2,2,37,15,29,avoid,6,A),5);
+    m.warps.push({x:19,y:31,to:'templo1',tx:19,ty:1,dir:0},{x:20,y:31,to:'templo1',tx:20,ty:1,dir:0},
+      {x:19,y:0,to:'templo3',tx:17,ty:28,dir:1},{x:20,y:0,to:'templo3',tx:18,ty:28,dir:1});
+    m.spawn={x:19,y:30};
+  }
+  /* 3: Salão dos Braseiros */
+  {
+    const m=tRoom('templo3','Templo Antigo: Salão dos Braseiros',36,30,'templo');m.act={};
+    const gate=[];wallRow(m,11,[17,18],gate);
+    for(const x of [17,18]){put(m,x,29,T.QZF);put(m,x,0,T.QZF)}
+    pillars(m,[[10,14],[25,14],[10,25],[25,25],[17,15],[5,5],[30,5]]);
+    const bz=[[5,16],[30,16],[5,24],[30,24]];
+    for(const [x,y] of bz){dClr(m,x,y,0,T.QZF);put(m,x,y,T.QBZ);m.act[x+','+y]='v34:bz:0:'+bz.findIndex(q=>q[0]===x&&q[1]===y)}
+    dClr(m,17,21,0,T.QZF);put(m,17,21,T.QR0);m.act['17,21']='v34:simon:0:0';
+    m.puz=[{type:'simon',bz,len:4,gate}];
+    put(m,18,26,T.SG);m.talk['18,26']=['MURAL DOS BRASEIROS','"Toque o pedestal no centro e os braseiros mostrarão uma sequência. Acenda-os na mesma ordem. Errar apaga todos."'];
+    m.chests['9,5']={coins:1000};put(m,9,5,T.CH);m.chests['26,5']={item:'Poção Grande',n:4};put(m,26,5,T.CH);
+    const rg=rngf(63),L=reachFrom(m,17,28),avoid=[[17,28,7],[17,21,3],[5,16,2],[30,16,2],[5,24,2],[30,24,2]],A=[T.QZF];
+    addMobs(m,'fanttemplo',[62,66],pk(m,rg,L.list,5,2,33,13,27,avoid,6,A),5);
+    addMobs(m,'guardpedra',[64,66],pk(m,rg,L.list,2,2,33,13,27,avoid,6,A),4);
+    addMobs(m,'aranhag',[62,64],pk(m,rg,L.list,2,2,33,13,27,avoid,6,A),4);
+    m.warps.push({x:17,y:29,to:'templo2',tx:19,ty:1,dir:0},{x:18,y:29,to:'templo2',tx:20,ty:1,dir:0},
+      {x:17,y:0,to:'templo4',tx:14,ty:20,dir:1},{x:18,y:0,to:'templo4',tx:15,ty:20,dir:1});
+    m.spawn={x:17,y:28};
+  }
+  /* 4: Antecâmara */
+  {
+    const m=tRoom('templo4','Templo Antigo: Antecâmara',30,22,'templo');
+    for(const x of [14,15]){put(m,x,21,T.QZF);put(m,x,0,T.QZF)}
+    pillars(m,[[5,5],[24,5],[5,16],[24,16],[9,9],[20,9],[9,13],[20,13]]);
+    nFire(m,T.QZF,14,12,['A fogueira queima com uma chama dourada. Você sente a força voltar.','PV restaurados!']);
+    nNpc(m,T.QZF,{id:'espirito',name:'Espírito do Explorador',x:17,y:12,dir:2,look:[0,0,1,1,0,2,0],wander:0,lines:['Muitos vieram, poucos voltaram. Eu fui um deles.','O Colosso tem três formas. Na primeira, ele pisa e atira pedras. Na segunda, o chão treme em volta dele. Na terceira, linhas de luz cortam toda a sala.','Observe o chão: todo ataque avisa antes de cair. Fique em movimento e não tenha pressa.']});
+    m.warps.push({x:14,y:21,to:'templo3',tx:17,ty:1,dir:0},{x:15,y:21,to:'templo3',tx:18,ty:1,dir:0},
+      {x:14,y:0,to:'templofim',tx:17,ty:32,dir:1},{x:15,y:0,to:'templofim',tx:18,ty:32,dir:1});
+    m.spawn={x:14,y:20};
+  }
+  /* 5: Trono do Colosso */
+  {
+    const m=tRoom('templofim','Trono do Colosso',36,34,'colosso');
+    for(const x of [17,18]){put(m,x,33,T.QZF)}
+    pillars(m,[[4,4],[31,4],[4,29],[31,29],[9,9],[26,9],[9,24],[26,24]]);
+    addMobs(m,'colosso',[75,75],[[18,10]],8);
+    m.warps.push({x:17,y:33,to:'templo4',tx:14,ty:1,dir:0},{x:18,y:33,to:'templo4',tx:15,ty:1,dir:0});
+    m.spawn={x:17,y:32};
+  }
+
+  /* ---------- Capitão Bento: 30 Tábuas e a viagem ---------- */
+  const take=(n,c)=>{G.items[n]=(G.items[n]||0)-c;if(G.items[n]<=0)delete G.items[n]};
+  window.v34Talk=function(n){
+    if(n.act==='dchain'){dchainTalk(n);return true}
+    if(n.act==='bento'&&G.id==='doca'){
+      const q=G.items['Tábua de Madeira']||0,go=()=>choose('Ir para a Ilha do Templo Antigo?',['Sim','Agora não'],i=>{if(i===0)startBoat('ilhatemplo',7,26,3)});
+      if(G.flags.bentoOk){say(['O barco está novinho, {n}!','Nele eu chego à Ilha do Templo Antigo. Mas cuidado: o templo é perigoso.'],n.name,go);return true}
+      if(q>=30){
+        say(['Ahoy, {n}! Você trouxe as Tábuas de Madeira!','Para reconstruir o barco eu só preciso de 30 Tábuas. ('+q+'/30)'],n.name,()=>choose('Entregar 30 Tábuas ao Capitão?',['Entregar','Agora não'],i=>{
+          if(i!==0)return;take('Tábua de Madeira',30);G.flags.bentoOk=1;sfx('item');hpHud();autoSave(true);
+          say(['Perfeito! Já vou martelando...','Pronto! O barco está novo em folha.','Quer que eu leve você à Ilha do Templo Antigo agora?'],n.name,go)}));
+        return true}
+      say(['Ahoy, {n}! Eu sou o Capitão Bento.','Meu barco encalhou numa tempestade e quebrou todo.','Para consertar eu preciso de 30 Tábuas de Madeira. ('+q+'/30)','Dizem que um lenhador, na Caverna Antiga, paga tábuas a quem o ajuda...'],n.name);return true}
+    if(n.act==='bentoback'){
+      say(['Ahoy, {n}! Cansou do templo?','Eu levo você de volta à Doca da Vila quando quiser.'],n.name,()=>choose('Voltar para a Doca da Vila?',['Sim','Ainda não'],i=>{if(i===0)startBoat('doca',9,9,3)}));return true}
+    return false;
+  };
+
+  /* ---------- músicas e mapa-múndi ---------- */
+  Object.assign(TR,{
+    aridos:compose({seed:601,root:50,sc:'phr',bpm:96,lead:'triangle',lv:.1,bass:'half',bw:'triangle',bv:.12,arp:'slow',aw:'sine',av:.08,dr:'none',dv:0,rest:.4,echo:.4,ld:1.6,pa:[0,1,4,3,0,5,4,1],pb:[0,4,5,3,1,0,2,1]}),
+    oasis:compose({seed:611,root:57,sc:'dor',bpm:88,lead:'sine',lv:.11,bass:'oct',bw:'triangle',bv:.12,arp:'broken',aw:'triangle',av:.08,dr:'none',dv:0,rest:.35,echo:.5,ld:2,pa:[0,2,4,5,4,2,0,1],pb:[2,4,5,6,4,2,1,0]}),
+    ruinas:compose({seed:621,root:48,sc:'hmin',bpm:118,lead:'sawtooth',lv:.07,bass:'oct',bw:'sawtooth',bv:.16,arp:'broken',aw:'square',av:.05,dr:'march',dv:.9,rest:.25,echo:.3,ld:1,pa:[0,1,0,5,4,0,6,5],pb:[0,6,4,5,0,3,1,2]}),
+    ilhatemplo:compose({seed:631,root:55,sc:'dor',bpm:104,lead:'triangle',lv:.1,bass:'half',bw:'triangle',bv:.13,arp:'broken',aw:'sine',av:.08,dr:'march',dv:.4,rest:.3,echo:.45,ld:1.5,pa:[0,2,3,4,0,2,5,4],pb:[4,2,0,3,5,2,1,0]}),
+    templo:compose({seed:641,root:46,sc:'phr',bpm:78,lead:'sine',lv:.08,bass:'oct',bw:'triangle',bv:.14,arp:'slow',aw:'triangle',av:.07,dr:'none',dv:0,rest:.5,echo:.6,ld:2.2,pa:[0,1,5,3,0,6,4,1],pb:[3,1,0,5,4,1,0,2]}),
+    colosso:compose({seed:651,root:44,sc:'hmin',bpm:132,lead:'sawtooth',lv:.08,bass:'oct',bw:'sawtooth',bv:.18,arp:'broken',aw:'square',av:.06,dr:'march',dv:1,rest:.15,echo:.3,ld:.9,pa:[0,1,0,6,5,0,6,4],pb:[0,6,5,4,0,3,1,2]})});
+  for(const [id,tr] of [['aridos','aridos'],['deserto','oasis'],['ruinas','ruinas'],['ilhatemplo','ilhatemplo'],['templo1','templo'],['templo2','templo'],['templo3','templo'],['templo4','templo'],['templofim','colosso']])MUSIC_OF[id]=tr;
+  for(const p of WM){
+    if(p.n==='Campos Áridos')p.m=['aridos'];
+    else if(p.n==='Deserto Verdejante')p.m=['deserto','ruinas'];
+    else if(p.n==='Ilha do Templo Antigo')p.m=['ilhatemplo','templo1','templo2','templo3','templo4','templofim'];
+  }
+})();
+
+/* ===== v1.0: amuletos novos, hotéis (ponto de descanso) ===== */
+(function(){
+  /* ---------- amuletos ---------- */
+  GEAR['Escudo Seguro']={t:'u',def:4};
+  GEAR['Máscara de Pedra']={t:'u',mask:1};
+  GEAR['Correntes']={t:'u',chain:1};
+  FORGE.itens.push({n:'Correntes',gear:1,needGhost:1,mat:{'Minério de Ferro':23,'Minério de Tungstênio':16,'Minério de Platina':7},coins:0,
+    d:'Amuleto: 21% de chance de amarrar o inimigo por 5s ao atingi-lo (ele não anda e ataca mais devagar). Chefes não são amarrados. Só aparece para quem tem um fantasma.'});
+  window.v1Loot=function(i,ex,ey,gp,lk){
+    const c=CR[i.id];if(!c)return;lk=lk||1;
+    const give=(n,x)=>{addGear(n);fxPop('Amuleto: '+n+'!',ex,ey-30,'#ffd84a',2);toastQ('Você achou o amuleto '+n+'! Equipe pelo Inventário.');sfx('item')};
+    if(c.def>=8&&!c.boss&&!G.gear.owned.includes('Escudo Seguro')&&Math.random()<0.02*lk)give('Escudo Seguro');
+    if(i.id==='guardpedra'&&!G.gear.owned.includes('Máscara de Pedra')&&Math.random()<0.08*lk)give('Máscara de Pedra');
+  };
+
+  /* ---------- hotéis: ponto de descanso ---------- */
+  window.restWarp=function(){
+    const id=G.flags&&G.flags.rest;
+    if(id&&MAPS[id])return{to:id,tx:5,ty:6,dir:1};
+    return{to:'home',tx:5,ty:6,dir:1};
+  };
+  const hotelTalk=n=>{
+    const id=G.id,nm=(MAPS[id]&&MAPS[id].name)||'Hotel';
+    const rest=()=>{healFull();hpHud();sfx('save');say(['Você descansou numa cama confortável.','PV restaurados!'])};
+    if(G.flags.rest===id){
+      say(['Bem-vindo de volta, {n}!','Aqui já é o seu ponto de descanso: se você desmaiar, volta para o '+nm+'.'],n.name,()=>
+        choose('O que deseja?',['Descansar um pouco','Tudo bem'],i=>{if(i===0)rest()}));
+      return;
+    }
+    say(['Bem-vindo ao '+nm+', {n}!','Aqui você pode descansar e se recuperar.'],n.name,()=>
+      choose('Quer que aqui seja o seu ponto de descanso? (ao desmaiar, você volta para cá)',['Sim','Não'],i=>{
+        if(i!==0){say(['Sem problemas. Quando quiser, é só falar comigo.'],n.name);return}
+        G.flags.rest=id;sfx('ok');autoSave(true);
+        say(['Combinado! Este é o seu novo ponto de descanso.','Se você desmaiar, volta para cá.'],n.name,()=>
+          choose('Quer descansar agora?',['Descansar','Agora não'],j=>{if(j===0)rest()}))}));
+  };
+  const prev=window.v34Talk;
+  window.v34Talk=function(n){
+    if(n.act==='hotel'){hotelTalk(n);return true}
+    return typeof prev==='function'?prev(n):false;
+  };
+  const hn=(id,name,look,lines)=>({id,name,x:5,y:2,dir:0,look,wander:0,act:'hotel',lines});
+  /* Verdelume: Casa de hóspedes vira Hotel */
+  {const m=MAPS.h_hosp;m.name='Hotel de Verdelume';m.npcs.push(hn('hotel_v','Hoteleira Cida',[0,2,3,4,1,0,0],['Bem-vindo ao hotel!']))}
+  /* Vila do Vulcão: Taverna Brasa Viva */
+  {const m=MAPS.v_brasa;m.npcs.push(hn('hotel_vu','Taverneiro Brasão',[3,0,1,2,4,1,2],['Bem-vindo à Brasa Viva!']))}
+  /* Koriki: hotel novo */
+  {
+    const k=MAPS.koriki;
+    fill(k,4,19,7,6,T.G);
+    house(k,5,20,T.RF3,2);
+    put(k,4,22,T.CH);
+    fill(k,7,23,1,2,T.P);fill(k,7,24,9,1,T.P);
+    put(k,7,22,T.DR);
+    k.warps.push({x:7,y:22,to:'k_hotel',tx:5,ty:6,dir:1});
+    const im=mkInt('k_hotel','Hotel de Koriki',3,['koriki',7,23],{chest:{coins:40},npc:hn('hotel_k','Hoteleiro Naru',[2,1,4,3,2,1,1],['Bem-vindo ao hotel de Koriki!'])});
+    im.nc=true;im.nr=true;
+    k.talk['15,25']=['Vila Koriki.','Aqui a magia vive nas árvores. Visitantes são bem-vindos.','O hotel fica no canto sudoeste da vila: lá você escolhe o seu ponto de descanso.'];
+    for(const p of WM)if(p.n==='Vila Koriki'&&!p.m.includes('k_hotel'))p.m.push('k_hotel');
+  }
+  /* placas */
+  {const t=MAPS.town;t.talk['14,10']=['Vila Verdelume','Casa à esquerda: seu lar. Casa verde: Loja do Zé. Casa azul: Dona Lia. Ferreiro: a leste da praça.','Hotel: a casa de hóspedes, no canto sudeste. Lá você escolhe o seu ponto de descanso.']}
+  {const v=MAPS.vulcaovila;v.talk['17,17']=['Vila do Vulcão.','Forja avançada, loja e pousada. Ao norte, a subida do Vulcão.','A Taverna Brasa Viva também é hotel: escolha lá o seu ponto de descanso.']}
 })();
 
 </script>
