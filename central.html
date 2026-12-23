@@ -167,6 +167,22 @@ details.bk summary{font-weight:700;cursor:pointer}
   .dcWrap{order:1}
   .dcCol{width:100%;height:auto;aspect-ratio:1}
 }
+/* ---- seletor de temas ---- */
+#picker{position:fixed;inset:0;z-index:120;display:flex;flex-direction:column;gap:12px;padding:10px;background:linear-gradient(#171e55,#0a0d22)}
+#picker[hidden]{display:none}
+.pkHead{display:flex;gap:10px;flex:none;height:clamp(64px,18vh,120px)}
+#pkBack{flex:none;aspect-ratio:1;border:3px solid rgba(255,255,255,.55);border-radius:12px;background:rgba(255,255,255,.08);color:#fff;font-weight:800;font-size:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0}
+#pkBack span{font-size:38px;line-height:.9}
+.pkTop{flex:1;min-width:0;border:3px solid rgba(255,255,255,.3);border-radius:12px;background:transparent;color:#fff;font-weight:900;font-size:clamp(18px,4.5vw,34px);padding:4px 10px}
+.pkTop.act{background:linear-gradient(#ffd23f,#e09a00);border-color:#fff3bf;color:#221800}
+.pkBody{flex:1;min-height:0;display:flex;gap:10px}
+#pkScroll{flex:1;min-width:0;overflow-y:auto;touch-action:pan-y;scrollbar-width:none}
+#pkScroll::-webkit-scrollbar{display:none}
+#pkGrid{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:4px 2px 12px}
+.pkItem{min-height:clamp(84px,24vh,150px);border:3px solid rgba(255,255,255,.4);border-radius:14px;background:#2a3680;color:#fff;font-weight:900;font-size:clamp(17px,3.6vw,28px);padding:8px;line-height:1.15}
+.pkItem.on,.pkTop.on{outline:4px solid #35d07f;outline-offset:-1px}
+#pkBar{flex:none;width:26px;position:relative;border-radius:13px;background:rgba(255,255,255,.12);touch-action:none;cursor:pointer}
+#pkThumb{position:absolute;left:3px;right:3px;top:0;height:60px;border-radius:10px;background:#8c9bff}
 </style>
 </head>
 <body>
@@ -272,6 +288,11 @@ details.bk summary{font-weight:700;cursor:pointer}
 </div>
 
 <div id="askModal" hidden><div class="askCard"><div id="askMsg"></div><div class="row"><button id="askNo" class="ghost">Não</button><button id="askYes" class="primary">Sim</button></div></div></div>
+
+<div id="picker" hidden>
+  <div class="pkHead"><button id="pkBack"><span>‹</span>Voltar</button><button id="pkTop" class="pkTop"></button></div>
+  <div class="pkBody"><div id="pkScroll"><div id="pkGrid"></div></div><div id="pkBar"><div id="pkThumb"></div></div></div>
+</div>
 
 <div id="profModal" hidden>
   <div class="profCard">
@@ -1845,80 +1866,1318 @@ return{
 };
 })();
 
+/* ===== KART DA RESENHA · corrida em pseudo-3D (estilo 16 bits) ===== */
+Games.kart=(function(){
+const TAU=Math.PI*2,TS=1024,RW=96,WALL=RW/2+44,NS=220;
+const MAXH=4,MAXP=6,VMAX=165,ACC=115,TURN=2.3,CAMD=54,CAMH=23,DRAW_D=520;
+const PTS=[10,8,6,4,2,1];
+const ev=(G,e)=>{if(G.events.length<200)G.events.push(e);};
+const angDiff=(a,b)=>{let d=a-b;while(d>Math.PI)d-=TAU;while(d<-Math.PI)d+=TAU;return d;};
+const ITEMS={turbo:'TURBO',disco:'DISCO',oleo:'ÓLEO',escudo:'ESCUDO'};
+
+/* pts = pontos da pista; patches = [posição 0..1, lado -1..1, raio, tipo] */
+const TRACKS=[
+ {name:'Pantanal',sky:['#4aa8ff','#ffe2a8'],ground:'#2f8f3a',speck:['#3aa847','#257a30','#3f9ac4'],road:'#a0744a',line:'#e9d7b0',curb:['#6b4a2c','#d9c08a'],
+  far:'#2c6e45',near:'#1c4f2e',shape:'mato',props:['palmeira','moita','tuiuiu'],offMax:.55,
+  pts:[[200,820],[500,860],[800,830],[880,650],[720,540],[860,380],[820,180],[600,150],[470,300],[300,170],[150,260],[170,520]],
+  patches:[[.2,.45,30,'lama'],[.47,-.4,30,'lama'],[.72,.3,28,'lama'],[.9,-.45,26,'lama']]},
+ {name:'Pirâmides do Deserto',sky:['#ff9a4a','#ffe39a'],ground:'#e2b96a',speck:['#eecb83','#cf9f52','#d9ad5e'],road:'#b98a52',line:'#fff0c4',curb:['#8a5a2a','#f4dca0'],
+  far:'#c98e47',near:'#a86f33',shape:'piramide',props:['cacto','pedra','obelisco'],offMax:.42,
+  pts:[[160,850],[860,850],[880,640],[560,560],[540,430],[870,340],[850,150],[500,150],[380,400],[150,400]],
+  patches:[[.14,0,22,'turbo'],[.4,.4,30,'areia'],[.66,-.35,30,'areia'],[.86,0,22,'turbo']]},
+ {name:'Montanha Gelada',sky:['#6f8fd8','#e8f3ff'],ground:'#eef6ff',speck:['#ffffff','#d5e6fa','#c5dbf5'],road:'#7f93ac',line:'#f4f9ff',curb:['#d9434f','#ffffff'],
+  far:'#9db4dd',near:'#6e86b5',shape:'montanha',props:['pinheiro','boneco','pedra'],offMax:.5,
+  pts:[[180,800],[420,880],[560,700],[720,860],[880,760],[800,520],[880,260],[700,140],[520,320],[330,150],[140,240],[260,500]],
+  patches:[[.1,0,44,'gelo'],[.36,0,44,'gelo'],[.63,0,44,'gelo'],[.83,.2,40,'gelo']]},
+ {name:'Cidade Neon',sky:['#0a0830','#5b2a8c'],ground:'#14143a',speck:['#1f1f55','#0e0e2a','#2a2a6a'],road:'#3a3a4e',line:'#2ff5ff',curb:['#ff3fb4','#2ff5ff'],
+  far:'#24205e',near:'#161244',shape:'predio',props:['poste','placa','poste'],offMax:.55,
+  pts:[[170,860],[850,860],[870,620],[650,610],[640,440],[870,420],[860,160],[420,150],[400,330],[180,340],[150,600]],
+  patches:[[.1,0,22,'turbo'],[.33,.3,22,'turbo'],[.58,0,22,'turbo'],[.82,-.3,22,'turbo']]},
+ {name:'Vulcão',sky:['#2a0a12','#d8501e'],ground:'#3a2a2a',speck:['#4a3434','#2a1c1c','#7a2a14'],road:'#6a5a58',line:'#ffd23f',curb:['#ff5a1f','#2a1c1c'],
+  far:'#57202a',near:'#2c1018',shape:'vulcao',props:['pedra','chama','seco'],offMax:.45,
+  pts:[[200,860],[520,780],[840,870],[880,600],[660,480],[880,330],[760,130],[520,230],[300,130],[130,300],[350,480],[130,640]],
+  patches:[[.17,.55,20,'lava'],[.38,-.55,20,'lava'],[.55,.5,20,'lava'],[.74,-.5,20,'lava'],[.93,.55,20,'lava']]}
+];
+
+/* ---------- geometria ---------- */
+function catmull(p0,p1,p2,p3,t){
+  const t2=t*t,t3=t2*t;
+  return .5*(2*p1+(-p0+p2)*t+(2*p0-5*p1+4*p2-p3)*t2+(-p0+3*p1-3*p2+p3)*t3);
+}
+const geo=[];
+function track(i){
+  if(geo[i])return geo[i];
+  const d=TRACKS[i],P=d.pts,n=P.length,raw=[];
+  for(let k=0;k<n;k++){
+    const a=P[(k+n-1)%n],b=P[k],c=P[(k+1)%n],e=P[(k+2)%n];
+    for(let s=0;s<24;s++){const t=s/24;raw.push([catmull(a[0],b[0],c[0],e[0],t),catmull(a[1],b[1],c[1],e[1],t)]);}
+  }
+  const acc=[0];for(let k=1;k<=raw.length;k++){const a=raw[k-1],b=raw[k%raw.length];acc.push(acc[k-1]+Math.hypot(b[0]-a[0],b[1]-a[1]));}
+  const len=acc[raw.length],pts=[];let j=0;
+  for(let k=0;k<NS;k++){
+    const want=len*k/NS;while(acc[j+1]<want)j++;
+    const a=raw[j],b=raw[(j+1)%raw.length],f=(want-acc[j])/((acc[j+1]-acc[j])||1);
+    pts.push({x:a[0]+(b[0]-a[0])*f,y:a[1]+(b[1]-a[1])*f});
+  }
+  pts.forEach((p,k)=>{const q=pts[(k+1)%NS],o=pts[(k+NS-1)%NS];p.a=Math.atan2(q.y-o.y,q.x-o.x);});
+  const at=(k,lat)=>{const p=pts[((k%NS)+NS)%NS];return{x:p.x-Math.sin(p.a)*lat,y:p.y+Math.cos(p.a)*lat};};
+  const patches=d.patches.map(q=>Object.assign(at(Math.round(q[0]*NS),q[1]*RW/2),{r:q[2],t:q[3]}));
+  const boxes=[];
+  [.06,.3,.52,.78].forEach(f=>{for(let s=-1;s<=1;s++)boxes.push(Object.assign(at(Math.round(f*NS),s*27),{t:0}));});
+  const props=[];
+  for(let k=0;k<NS;k+=5){
+    const side=(k/5)%2?1:-1,o=at(k,side*(WALL+22+((k*37)%34)));
+    let free=true;for(const p of pts){const dx=p.x-o.x,dy=p.y-o.y;if(dx*dx+dy*dy<(RW/2+26)*(RW/2+26)){free=false;break;}}
+    if(free)props.push({x:o.x,y:o.y,type:d.props[(k/5)%d.props.length]});
+  }
+  return geo[i]={d,i,pts,len,at,patches,boxes,props};
+}
+
+/* ---------- partida ---------- */
+function newGame(){
+  return{phase:'lobby',timer:0,t:0,raceT:0,endIn:0,players:[],shots:[],oils:[],events:[],nextId:1,trk:0,race:0,races:1,laps:3,boxes:[],lastCount:4,goT:0,fxScale:1,winnerId:null};
+}
+function addPlayer(G,o){
+  if(!o.bot&&G.players.filter(p=>!p.bot).length>=MAXH)return null;
+  if(G.players.length>=MAXP){
+    const b=!o.bot&&G.phase==='lobby'&&G.players.find(p=>p.bot);
+    if(!b)return null;
+    removePlayer(G,b.id);
+  }
+  const used=new Set(G.players.map(p=>p.color));
+  let color=(o.color!=null&&!used.has(o.color))?o.color:0;
+  if(used.has(color)||o.color==null){color=0;while(used.has(color))color++;}
+  const p={id:G.nextId++,name:String(o.name||'Piloto').slice(0,10),color,bot:!!o.bot,local:!!o.local,h:o.h||null,
+    connected:true,discT:0,ix:0,iy:0,press:0,held:0,pts:0,waiting:G.phase!=='lobby',
+    x:0,y:0,a:0,v:0,idx:0,prog:0,place:1,fin:0,item:'',roll:0,spin:0,boost:0,shield:0,drift:0,dir:0,steer:0,wrong:0,
+    ai:{lat:rnd(-28,28),skill:rnd(.9,.98),itemT:0}};
+  G.players.push(p);return p;
+}
+function removePlayer(G,id){G.players=G.players.filter(p=>p.id!==id);}
+
+function startRace(G,trk){
+  const T=track(trk);
+  G.trk=trk;G.shots=[];G.oils=[];G.raceT=0;G.endIn=0;G.boxes=T.boxes.map(b=>({x:b.x,y:b.y,t:0}));
+  const list=G.players.filter(p=>p.connected||p.bot);
+  G.players.forEach(p=>{p.waiting=list.indexOf(p)<0;});
+  const grid=list.map(p=>[p.pts+Math.random(),p]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+  grid.forEach((p,i)=>{
+    const k=NS-3-Math.floor(i/2)*3,o=T.at(k,i%2?24:-24);
+    p.x=o.x;p.y=o.y;p.a=T.pts[k%NS].a;p.v=0;p.idx=k;p.prog=k-NS;p.place=i+1;p.fin=0;
+    p.item='';p.roll=0;p.spin=0;p.boost=0;p.shield=0;p.drift=0;p.dir=0;p.steer=0;p.wrong=0;p.press=0;
+  });
+  G.phase='countdown';G.timer=3.4;G.lastCount=4;
+}
+function resetToLobby(G){
+  G.phase='lobby';G.winnerId=null;G.shots=[];G.oils=[];
+  G.players=G.players.filter(p=>p.connected||p.bot);
+  G.players.forEach(p=>{p.pts=0;p.waiting=false;});
+}
+
+function crash(G,p){
+  if(p.shield>0||p.spin>0)return;
+  p.spin=1.1;p.v*=.25;p.drift=0;p.boost=0;
+  ev(G,{k:'hit',id:p.bot?0:p.id});
+}
+function giveItem(G,p){
+  const n=G.players.filter(q=>!q.waiting).length,back=n>1?(p.place-1)/(n-1):0,r=Math.random();
+  p.item=r<.18+back*.35?'turbo':r<.55+back*.1?'disco':r<.78?'oleo':'escudo';
+  p.roll=.9;
+}
+function useItem(G,p){
+  if(!p.item||p.roll>0||p.spin>0)return;
+  const k=p.item;p.item='';
+  if(k==='turbo'){p.boost=1.3;ev(G,{k:'dash',id:p.bot?0:p.id});}
+  else if(k==='escudo'){p.shield=6;ev(G,{k:'pick'});}
+  else if(k==='oleo'){
+    if(G.oils.length>=14)G.oils.shift();
+    G.oils.push({x:p.x-Math.cos(p.a)*22,y:p.y-Math.sin(p.a)*22,own:p.id,t:0});ev(G,{k:'drop'});
+  }else{
+    const T=track(G.trk),pt=T.pts[p.idx];
+    const lat=-(p.x-pt.x)*Math.sin(pt.a)+(p.y-pt.y)*Math.cos(pt.a);
+    G.shots.push({s:p.idx+2,lat:clamp(lat,-RW/2,RW/2),x:p.x,y:p.y,own:p.id,t:0});ev(G,{k:'swing'});
+  }
+}
+
+function botDrive(G,p,dt){
+  const T=track(G.trk),look=p.v>110?10:7,q=T.pts[(p.idx+look)%NS];
+  const tg=T.at(p.idx+look,p.ai.lat);
+  p.steer=clamp(angDiff(Math.atan2(tg.y-p.y,tg.x-p.x),p.a)*2.4,-1,1);
+  if(Math.random()<dt*.3)p.ai.lat=rnd(-30,30);
+  p.ai.curve=Math.abs(angDiff(q.a,T.pts[p.idx].a));
+  if(p.item&&p.roll<=0){
+    p.ai.itemT+=dt;
+    if(p.ai.itemT>1.5){p.ai.itemT=rnd(-2,0);useItem(G,p);}
+  }
+}
+
+function drive(G,p,dt){
+  const T=track(G.trk),d=T.d;
+  let brake=false,drift=false;
+  if(p.fin||p.bot){botDrive(G,p,dt);}
+  else{
+    p.steer=Math.abs(p.ix)<.12?0:clamp(p.ix*1.25,-1,1);
+    brake=!!(p.held&4)||p.iy>.75;drift=!!(p.held&2);
+    if(p.press&1)useItem(G,p);
+  }
+  p.press=0;
+  if(p.roll>0)p.roll-=dt;
+  if(p.shield>0)p.shield-=dt;
+  if(p.boost>0)p.boost-=dt;
+  // superfície
+  const c=T.pts[p.idx],dist=Math.hypot(p.x-c.x,p.y-c.y);
+  let max=VMAX,grip=1;
+  if(p.bot){
+    let lead=0;for(const q of G.players)if(!q.bot&&!q.waiting)lead=Math.max(lead,q.prog);
+    max=VMAX*p.ai.skill*clamp(1+(lead-p.prog)/900,.93,1.07);
+    if(p.ai.curve>1)max*=.9;
+  }
+  if(p.fin)max=VMAX*.6;
+  if(dist>RW/2+4&&p.boost<=0)max*=d.offMax;
+  for(const h of T.patches){
+    const dx=p.x-h.x,dy=p.y-h.y;if(dx*dx+dy*dy>h.r*h.r)continue;
+    if(h.t==='turbo'){if(p.boost<.5){p.boost=.8;ev(G,{k:'dash',id:p.bot?0:p.id});}}
+    else if(h.t==='lava')crash(G,p);
+    else if(h.t==='gelo')grip=.45;
+    else if(p.boost<=0)max*=.55;
+  }
+  if(p.boost>0)max=VMAX*1.45;
+  else if(p.shield>0)max*=1.06;
+  // derrapagem: segura o botão virando; soltar depois de 1 s dá mini turbo
+  if(drift&&!p.dir&&Math.abs(p.steer)>.3&&p.v>70)p.dir=p.steer>0?1:-1;
+  if(p.dir){
+    if(drift&&p.v>60&&p.spin<=0)p.drift+=dt;
+    else{if(p.drift>1&&p.spin<=0){p.boost=Math.max(p.boost,.7);ev(G,{k:'dash',id:p.bot?0:p.id});}p.dir=0;p.drift=0;}
+  }
+  if(p.spin>0){p.spin-=dt;p.v=Math.max(20,p.v-90*dt);}
+  else{
+    if(brake)p.v=Math.max(0,p.v-260*dt);
+    else if(p.v<max)p.v=Math.min(max,p.v+(p.boost>0?420:ACC)*dt);
+    else p.v=Math.max(max,p.v-230*dt);
+    let turn=p.steer*TURN;
+    if(p.dir)turn=(p.dir*.85+p.steer*.6)*TURN;
+    p.a+=turn*(.55+.45*grip)*clamp(p.v/55,.35,1)*dt;
+  }
+  if(p.ma===undefined||p.v<1)p.ma=p.a;
+  p.ma+=angDiff(p.a,p.ma)*Math.min(1,dt*(grip<1?2.2:p.dir?7:14));
+  p.x+=Math.cos(p.ma)*p.v*dt;p.y+=Math.sin(p.ma)*p.v*dt;
+  // progresso na pista (procura só perto, para não cortar caminho)
+  let best=p.idx,bd=1e12;
+  for(let k=-8;k<=8;k++){const i=(p.idx+k+NS)%NS,q=T.pts[i],dx=p.x-q.x,dy=p.y-q.y,dd=dx*dx+dy*dy;if(dd<bd){bd=dd;best=i;}}
+  let dk=best-p.idx;if(dk>NS/2)dk-=NS;if(dk<-NS/2)dk+=NS;
+  const before=p.prog;
+  p.idx=best;p.prog+=dk;
+  // barreira
+  const q=T.pts[best],dx=p.x-q.x,dy=p.y-q.y,r=Math.hypot(dx,dy);
+  if(r>WALL){
+    p.x=q.x+dx/r*WALL;p.y=q.y+dy/r*WALL;p.v*=Math.pow(.25,dt);
+    p.a+=angDiff(q.a,p.a)*Math.min(1,dt*1.6);p.ma=p.a;
+  }
+  p.wrong=Math.abs(angDiff(p.a,q.a))>2.1&&p.v>20?p.wrong+dt:0;
+  if(!p.fin&&p.prog>before&&p.prog>=0){
+    const lap=Math.floor(p.prog/NS),was=Math.floor(before/NS);
+    if(lap>was&&lap>=G.laps){
+      p.fin=G.raceT;if(!G.endIn)G.endIn=25;
+      ev(G,{k:'win',id:p.bot?0:p.id});
+    }else if(lap>was&&lap>0&&!p.bot)ev(G,{k:'beep'});
+  }
+}
+
+function ranking(G){
+  return G.players.filter(p=>!p.waiting).sort((a,b)=>{
+    if(a.fin||b.fin)return(a.fin||1e9)-(b.fin||1e9);
+    return b.prog-a.prog;
+  });
+}
+function finishRace(G){
+  ranking(G).forEach((p,i)=>{p.place=i+1;p.pts+=PTS[i]||0;});
+  G.phase='results';G.timer=8;ev(G,{k:'win'});
+}
+
+function step(G,dt){
+  G.t+=dt;
+  if(G.phase==='countdown'){
+    G.timer-=dt;const c=Math.ceil(G.timer);
+    if(c<=3&&c>=1&&c<G.lastCount){G.lastCount=c;ev(G,{k:'count'});}
+    if(G.timer<=0){G.phase='play';G.goT=0;ev(G,{k:'go'});}
+    for(const p of G.players)p.press=0;
+  }else if(G.phase==='play'){
+    G.raceT+=dt;G.goT+=dt;
+    const live=G.players.filter(p=>!p.waiting);
+    for(const p of live)drive(G,p,dt);
+    for(let i=0;i<live.length;i++)for(let j=i+1;j<live.length;j++){
+      const a=live[i],b=live[j],dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);
+      if(d<14&&d>0){
+        const push=(14-d)/2,ux=dx/d,uy=dy/d;
+        a.x-=ux*push;a.y-=uy*push;b.x+=ux*push;b.y+=uy*push;
+        if(a.shield>0&&b.shield<=0)crash(G,b);else if(b.shield>0&&a.shield<=0)crash(G,a);
+      }
+    }
+    for(const b of G.boxes){
+      if(b.t>0){b.t-=dt;continue;}
+      for(const p of live){
+        const dx=p.x-b.x,dy=p.y-b.y;
+        if(dx*dx+dy*dy<15*15){b.t=4;if(!p.item&&!p.fin){giveItem(G,p);ev(G,{k:'pick',id:p.bot?0:p.id});}break;}
+      }
+    }
+    const T=track(G.trk);
+    for(let i=G.shots.length-1;i>=0;i--){
+      const s=G.shots[i];s.t+=dt;s.s+=330*dt/(T.len/NS);
+      const k=Math.floor(s.s),f=s.s-k,a=T.at(k,s.lat),b=T.at(k+1,s.lat);
+      s.x=a.x+(b.x-a.x)*f;s.y=a.y+(b.y-a.y)*f;s.lat*=Math.pow(.6,dt);
+      let gone=s.t>4;
+      for(const p of live){
+        if(p.id===s.own&&s.t<.5)continue;
+        if(Math.hypot(p.x-s.x,p.y-s.y)<17){crash(G,p);gone=true;break;}
+      }
+      if(gone)G.shots.splice(i,1);
+    }
+    for(let i=G.oils.length-1;i>=0;i--){
+      const o=G.oils[i];o.t+=dt;
+      for(const p of live){
+        if(p.id===o.own&&o.t<1)continue;
+        if(Math.hypot(p.x-o.x,p.y-o.y)<13){crash(G,p);G.oils.splice(i,1);break;}
+      }
+    }
+    ranking(G).forEach((p,i)=>{p.place=i+1;});
+    if(G.endIn>0)G.endIn-=dt;
+    const hum=live.filter(p=>!p.bot&&p.connected);
+    const done=hum.length?hum.every(p=>p.fin):live.every(p=>p.fin);
+    if(live.length&&(done||(G.endIn!==0&&G.endIn<=0)||G.raceT>300))finishRace(G);
+  }else if(G.phase==='results'){
+    G.timer-=dt;
+    if(G.timer<=0){
+      G.race++;
+      if(G.race<G.races)startRace(G,G.race);
+      else{
+        const w=G.players.filter(p=>!p.waiting).sort((a,b)=>b.pts-a.pts)[0];
+        G.winnerId=w?w.id:null;G.phase='matchover';G.timer=8;ev(G,{k:'win'});
+      }
+    }
+  }else if(G.phase==='matchover'){
+    G.timer-=dt;if(G.timer<=0)resetToLobby(G);
+  }
+}
+
+/* ---------- imagens da pista ---------- */
+const texs=[];
+function pathOf(g,T,s){
+  g.beginPath();T.pts.forEach((p,k)=>{if(k)g.lineTo(p.x*s,p.y*s);else g.moveTo(p.x*s,p.y*s);});g.closePath();
+}
+function paintTrack(T){
+  const d=T.d,k=document.createElement('canvas');k.width=k.height=TS;const g=k.getContext('2d');
+  g.fillStyle=d.ground;g.fillRect(0,0,TS,TS);
+  let seed=7+T.i;const r=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  for(let i=0;i<2600;i++){g.fillStyle=d.speck[i%3];const s=4+r()*9;g.fillRect(r()*TS,r()*TS,s,s);}
+  g.lineJoin='round';g.lineCap='butt';
+  pathOf(g,T,1);g.strokeStyle=d.curb[0];g.lineWidth=RW+16;g.stroke();
+  if(g.setLineDash)g.setLineDash([18,18]);
+  g.strokeStyle=d.curb[1];g.stroke();
+  if(g.setLineDash)g.setLineDash([]);
+  g.strokeStyle=d.road;g.lineWidth=RW;g.stroke();
+  if(g.setLineDash)g.setLineDash([22,26]);
+  g.strokeStyle=d.line;g.lineWidth=3;g.stroke();
+  if(g.setLineDash)g.setLineDash([]);
+  for(const h of T.patches){
+    g.fillStyle=h.t==='turbo'?'#ffd23f':h.t==='lama'?'#4d3420':h.t==='areia'?'#f1d089':h.t==='gelo'?'#bfe9ff':'#ff5a1f';
+    g.beginPath();g.arc(h.x,h.y,h.r,0,TAU);g.fill();
+    if(h.t==='turbo'||h.t==='lava'){g.fillStyle=h.t==='turbo'?'#ff5a1f':'#ffd23f';g.beginPath();g.arc(h.x,h.y,h.r*.5,0,TAU);g.fill();}
+  }
+  const s=T.pts[0];g.save();g.translate(s.x,s.y);g.rotate(s.a);
+  for(let i=0;i<3;i++)for(let j=0;j<12;j++){g.fillStyle=(i+j)%2?'#111':'#fff';g.fillRect(-12+i*8,-RW/2+j*RW/12,8,RW/12);}
+  g.restore();
+  return k;
+}
+function texture(i){
+  if(texs[i])return texs[i];
+  const k=paintTrack(track(i)),g=k.getContext('2d');
+  if(!g.getImageData)return null;
+  const im=g.getImageData(0,0,TS,TS);
+  if(!im||!im.data||!im.data.buffer||im.data.length<TS*TS*4)return null;
+  return texs[i]=new Uint32Array(im.data.buffer);
+}
+const floors=new Map();
+function floorBuf(w,h){
+  const key=w+'x'+h;let f=floors.get(key);
+  if(f===undefined){
+    const k=document.createElement('canvas');k.width=w;k.height=h;const g=k.getContext('2d');
+    const im=g.createImageData?g.createImageData(w,h):null;
+    f=im&&im.data&&im.data.buffer?{k,g,im,px:new Uint32Array(im.data.buffer)}:null;
+    floors.set(key,f);
+  }
+  return f;
+}
+/* chão em perspectiva: cada linha da tela é uma faixa da textura da pista */
+function drawFloor(c,tex,cam,vx,vy,vw,vh,hor,foc,div){
+  const w=Math.max(80,Math.round(vw/div)),h=Math.max(30,Math.round((vh-hor)/div)),f=floorBuf(w,h);
+  if(!f||!tex){c.fillStyle='#555';c.fillRect(vx,vy+hor,vw,vh-hor);return;}
+  const px=f.px,ca=Math.cos(cam.a),sa=Math.sin(cam.a),fl=foc/div;
+  let o=0;
+  for(let y=0;y<h;y++){
+    const z=CAMH*fl/(y+.7),st=z/fl;
+    let tx=cam.x+ca*z+sa*st*(w/2),ty=cam.y+sa*z-ca*st*(w/2);
+    const ax=-sa*st,ay=ca*st;
+    for(let x=0;x<w;x++){px[o++]=tex[((ty&1023)<<10)|(tx&1023)];tx+=ax;ty+=ay;}
+  }
+  f.g.putImageData(f.im,0,0);
+  c.imageSmoothingEnabled=false;
+  c.drawImage(f.k,vx,vy+hor,vw,vh-hor);
+  c.imageSmoothingEnabled=true;
+}
+
+/* ---------- cenário ---------- */
+function drawSky(c,d,cam,vx,vy,vw,vh,hor,foc){
+  c.fillStyle=d.sky[0];c.fillRect(vx,vy,vw,hor*.55+1);
+  c.fillStyle=d.sky[1];c.fillRect(vx,vy+hor*.55,vw,hor*.45+1);
+  c.globalAlpha=.5;c.fillStyle=d.sky[0];c.fillRect(vx,vy+hor*.55,vw,hor*.13);c.globalAlpha=1;
+  const base=vy+hor,unit=hor/10;
+  for(let layer=0;layer<2;layer++){
+    c.fillStyle=layer?d.near:d.far;
+    const n=layer?18:13;
+    for(let i=0;i<n;i++){
+      const rel=angDiff(TAU*i/n+layer*.17,cam.a);if(Math.abs(rel)>1.25)continue;
+      const x=vx+vw/2+Math.tan(rel)*foc;
+      const hh=unit*(layer?2.2+(i*7%4)*.6:4+(i*5%4)),ww=foc*(layer?.22:.34);
+      const s=d.shape;
+      c.beginPath();
+      if(s==='predio'){
+        c.fillRect(x-ww*.3,base-hh*1.25,ww*.6,hh*1.25);
+        c.fillStyle=i%2?'#ffd23f':'#2ff5ff';
+        for(let k=0;k<3;k++)c.fillRect(x-ww*.18+k*ww*.14,base-hh*(1.05-k*.2),ww*.05,unit*.35);
+        c.fillStyle=layer?d.near:d.far;
+      }else if(s==='mato'){
+        c.arc(x,base,hh*.9,Math.PI,TAU);c.arc(x+ww*.3,base,hh*.7,Math.PI,TAU);c.fill();
+      }else{
+        const flat=s==='vulcao'&&!layer?ww*.12:0;
+        c.moveTo(x-ww*.6,base);c.lineTo(x-flat,base-hh);c.lineTo(x+flat,base-hh);c.lineTo(x+ww*.6,base);c.fill();
+        if(s==='montanha'&&!layer){c.fillStyle='#fff';c.beginPath();c.moveTo(x-ww*.18,base-hh*.7);c.lineTo(x,base-hh);c.lineTo(x+ww*.18,base-hh*.7);c.fill();c.fillStyle=d.far;}
+        if(flat){c.fillStyle='#ffb02f';c.fillRect(x-flat,base-hh-unit*.3,flat*2,unit*.45);c.fillStyle=d.far;}
+      }
+    }
+  }
+}
+function tri(c,x1,y1,x2,y2,x3,y3,col){c.fillStyle=col;c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.lineTo(x3,y3);c.fill();}
+function disc(c,x,y,r,col){c.fillStyle=col;c.beginPath();c.arc(x,y,r,0,TAU);c.fill();}
+function box(c,x,y,w,h,col){c.fillStyle=col;c.fillRect(x,y,w,h);}
+/* enfeites da beira da pista; (x,y) = pé do objeto, s = pixels por unidade */
+function drawProp(c,type,x,y,s){
+  if(type==='palmeira'){box(c,x-1.5*s,y-28*s,3*s,28*s,'#7a5230');for(let i=-2;i<=2;i++)tri(c,x,y-31*s,x+i*9*s,y-(22-Math.abs(i)*2)*s,x+i*5*s,y-34*s,i%2?'#2e9e45':'#3fbf57');}
+  else if(type==='moita'){disc(c,x-5*s,y-5*s,6*s,'#1f6e32');disc(c,x+4*s,y-6*s,8*s,'#2b8a3e');}
+  else if(type==='tuiuiu'){box(c,x-2.5*s,y-10*s,s,10*s,'#222');box(c,x+1.5*s,y-10*s,s,10*s,'#222');disc(c,x,y-14*s,6*s,'#fff');box(c,x+3*s,y-24*s,2.5*s,9*s,'#111');box(c,x+3*s,y-18*s,2.5*s,3*s,'#e53935');tri(c,x+5*s,y-24*s,x+13*s,y-22*s,x+5*s,y-21*s,'#222');}
+  else if(type==='cacto'){box(c,x-2.5*s,y-24*s,5*s,24*s,'#2f8a4a');box(c,x-10*s,y-17*s,8*s,3.5*s,'#2f8a4a');box(c,x-10*s,y-23*s,3.5*s,8*s,'#2f8a4a');box(c,x+2*s,y-13*s,8*s,3.5*s,'#2f8a4a');box(c,x+6.5*s,y-20*s,3.5*s,9*s,'#2f8a4a');}
+  else if(type==='pedra'){tri(c,x-11*s,y,x-3*s,y-12*s,x+4*s,y,'#7a6a62');tri(c,x-3*s,y,x+5*s,y-9*s,x+12*s,y,'#978279');}
+  else if(type==='obelisco'){box(c,x-3*s,y-28*s,6*s,28*s,'#c9974f');tri(c,x-3*s,y-28*s,x,y-35*s,x+3*s,y-28*s,'#ffd23f');}
+  else if(type==='pinheiro'){box(c,x-1.5*s,y-6*s,3*s,6*s,'#6b4423');for(let i=0;i<3;i++)tri(c,x-(12-i*2.5)*s,y-(5+i*8)*s,x,y-(19+i*8)*s,x+(12-i*2.5)*s,y-(5+i*8)*s,'#1f6b4a');tri(c,x-4*s,y-30*s,x,y-35*s,x+4*s,y-30*s,'#fff');}
+  else if(type==='boneco'){disc(c,x,y-7*s,8*s,'#fff');disc(c,x,y-18*s,5.5*s,'#fff');box(c,x-4*s,y-28*s,8*s,6*s,'#222');box(c,x-6*s,y-23*s,12*s,1.5*s,'#222');tri(c,x,y-18*s,x+7*s,y-17*s,x,y-16*s,'#ff8a3d');}
+  else if(type==='poste'){box(c,x-s,y-34*s,2*s,34*s,'#8890c0');disc(c,x,y-35*s,4*s,'#2ff5ff');}
+  else if(type==='placa'){box(c,x-s,y-14*s,2*s,14*s,'#8890c0');box(c,x-11*s,y-27*s,22*s,13*s,'#ff3fb4');box(c,x-8*s,y-24*s,16*s,2.5*s,'#fff');box(c,x-8*s,y-19*s,11*s,2.5*s,'#2ff5ff');}
+  else if(type==='chama'){tri(c,x-7*s,y,x,y-22*s,x+7*s,y,'#ff5a1f');tri(c,x-3.5*s,y,x+s,y-13*s,x+4*s,y,'#ffd23f');}
+  else{box(c,x-1.5*s,y-20*s,3*s,20*s,'#1c1212');box(c,x-8*s,y-18*s,8*s,2*s,'#1c1212');box(c,x,y-24*s,7*s,2*s,'#1c1212');}
+}
+/* kart visto de trás; rel = para onde o bico aponta em relação à câmera */
+function drawKart(c,p,x,y,s,rel,t){
+  const col=COLORS[p.color].c;
+  if(p.spin>0)rel+=p.spin*14;
+  const k=Math.sin(rel),back=Math.cos(rel),sk=k*4*s;
+  c.fillStyle='rgba(0,0,0,.3)';c.beginPath();if(c.ellipse)c.ellipse(x,y,9.5*s,2.6*s,0,0,TAU);else c.arc(x,y,7*s,0,TAU);c.fill();
+  const bob=p.v>30?Math.sin(t*40+p.id)*.25*s:0;y+=bob;
+  box(c,x-9*s+sk,y-9*s,3.2*s,6*s,'#222');box(c,x+5.8*s+sk,y-9*s,3.2*s,6*s,'#222');
+  box(c,x-9.5*s,y-6.5*s,4.2*s,6.5*s,'#15151a');box(c,x+5.3*s,y-6.5*s,4.2*s,6.5*s,'#15151a');
+  c.fillStyle=col;c.beginPath();c.moveTo(x-6.5*s,y-1.5*s);c.lineTo(x-5*s+sk,y-10*s);c.lineTo(x+5*s+sk,y-10*s);c.lineTo(x+6.5*s,y-1.5*s);c.closePath();c.fill();
+  box(c,x-6.5*s,y-4*s,13*s,2.5*s,'rgba(0,0,0,.25)');
+  box(c,x-4*s,y-3.5*s,2.5*s,2.2*s,'#777');box(c,x+1.5*s,y-3.5*s,2.5*s,2.2*s,'#777');
+  if(p.boost>0){tri(c,x-4*s,y-1.5*s,x-2.7*s,y+(3+Math.random()*3)*s,x-1.5*s,y-1.5*s,'#ff8a3d');tri(c,x+1.5*s,y-1.5*s,x+2.7*s,y+(3+Math.random()*3)*s,x+4*s,y-1.5*s,'#ffd23f');}
+  if(p.drift>0&&s>.6){const sc=p.drift>1?'#ff8a3d':'#9fe3ff';for(let i=0;i<4;i++)box(c,x+(i<2?-1:1)*(8+Math.random()*4)*s,y-Math.random()*4*s,1.3*s,1.3*s,sc);}
+  // piloto
+  disc(c,x+sk*.7,y-11*s,4.2*s,col);
+  if(p.av&&back>0){disc(c,x+sk,y-16*s,4.3*s,col);U.badge(c,p,x+sk,y-16*s,7.6*s);}
+  else{disc(c,x+sk,y-16*s,4.3*s,col);box(c,x+sk-4.3*s,y-16.6*s,8.6*s,1.4*s,'#fff');}
+  if(p.shield>0){c.globalAlpha=.35+.15*Math.sin(t*12);disc(c,x,y-10*s,13*s,'#bff4ff');c.globalAlpha=1;}
+}
+
+const sprites=[];
+function drawView(G,c,p,vx,vy,vw,vh,div){
+  const T=track(G.trk),d=T.d;
+  const ca0=p.ma===undefined?p.a:p.a+angDiff(p.ma,p.a)*.5;
+  const cam={a:ca0,x:p.x-Math.cos(ca0)*CAMD,y:p.y-Math.sin(ca0)*CAMD};
+  const hor=Math.round(vh*.42),foc=Math.min(vw*.62,vh*1.1);
+  c.save();c.beginPath();c.rect(vx,vy,vw,vh);c.clip();
+  drawSky(c,d,cam,vx,vy,vw,vh,hor,foc);
+  drawFloor(c,texture(G.trk),cam,vx,vy,vw,vh,hor,foc,div);
+  const ca=Math.cos(cam.a),sa=Math.sin(cam.a);
+  sprites.length=0;
+  const add=(o,type,max)=>{
+    const dx=o.x-cam.x,dy=o.y-cam.y,z=dx*ca+dy*sa;
+    if(z<18||z>max)return;
+    const lx=-dx*sa+dy*ca,x=vx+vw/2+lx*foc/z;
+    if(x<vx-vw*.2||x>vx+vw*1.2)return;
+    sprites.push({z,x,y:vy+hor+CAMH*foc/z,s:foc/z,type,o});
+  };
+  for(const o of T.props)add(o,'prop',DRAW_D);
+  for(const b of G.boxes)if(b.t<=0)add(b,'box',DRAW_D);
+  for(const o of G.oils)add(o,'oil',DRAW_D);
+  for(const o of G.shots)add(o,'shot',DRAW_D);
+  for(const q of G.players)if(!q.waiting){
+    const z=(q.x-cam.x)*ca+(q.y-cam.y)*sa;
+    if(q===p||z>CAMD*.75)add(q,'kart',DRAW_D*1.3); /* quem vem logo atrás não tampa a tela */
+  }
+  sprites.sort((a,b)=>b.z-a.z);
+  for(const q of sprites){
+    const s=q.s,x=q.x,y=q.y;
+    if(q.type==='prop')drawProp(c,q.o.type,x,y,s);
+    else if(q.type==='box'){
+      const h=(9+Math.sin(G.t*4)*1.2)*s,w=8*s;
+      box(c,x-w/2,y-h-w/2,w,w,['#ff6bd0','#ffd23f','#2fd7e6'][(G.t*5|0)%3]);
+      box(c,x-w*.3,y-h-w*.3,w*.6,w*.6,'rgba(255,255,255,.55)');
+      if(s>2)U.txt(c,'?',x,y-h,Math.round(w*.8),'#222');
+    }else if(q.type==='oil'){
+      c.fillStyle='#111';c.beginPath();if(c.ellipse)c.ellipse(x,y,8*s,2.4*s,0,0,TAU);else c.arc(x,y,5*s,0,TAU);c.fill();
+    }else if(q.type==='shot'){disc(c,x,y-5*s,5*s,'#e53935');disc(c,x,y-5*s,2.2*s,'#fff');}
+    else{
+      drawKart(c,q.o,x,y,s*.76,angDiff(q.o.a,cam.a)+(q.o.dir*.35),G.t);
+      if(q.o!==p&&q.z<300)U.txt(c,q.o.name,x,y-20*s,Math.max(10,Math.min(20,Math.round(5*s))),'#fff',null,true);
+    }
+  }
+  viewHud(G,c,p,vx,vy,vw,vh);
+  c.restore();
+}
+function viewHud(G,c,p,vx,vy,vw,vh){
+  const u=Math.min(vw/640,vh/360);
+  const lap=clamp(Math.floor(p.prog/NS)+1,1,G.laps);
+  /* tudo na borda de fora, para o mapa do meio não tampar (à direita nas telas da direita) */
+  const rt=vx>0,x=rt?vx+vw-12*u:vx+12*u,al=rt?'right':'left',bx=rt?x-112*u:x;
+  c.fillStyle='rgba(0,0,0,.5)';U.rr(c,bx,vy+10*u,112*u,40*u,10*u);c.fill();
+  const it=p.item?(p.roll>0?Object.values(ITEMS)[(G.t*14|0)%4]:ITEMS[p.item]):'—';
+  U.txt(c,it,bx+56*u,vy+30*u,Math.round(20*u),p.item?'#ffd23f':'#999');
+  U.txt(c,p.place+'º',x,vy+80*u,Math.round(46*u),p.place===1?'#ffd23f':'#fff',al,true);
+  U.txt(c,'Volta '+lap+'/'+G.laps,x,vy+116*u,Math.round(20*u),'#fff',al,true);
+  U.txt(c,p.name,x,vy+140*u,Math.round(18*u),COLORS[p.color].c,al,true);
+  if(p.fin)U.txt(c,'CHEGOU!',vx+vw/2,vy+vh*.34,Math.round(56*u),'#ffd23f',null,true);
+  else if(p.wrong>.7)U.txt(c,'CONTRAMÃO!',vx+vw/2,vy+vh*.34,Math.round(42*u),'#ff5a6a',null,true);
+}
+function drawMap(G,c,x,y,size){
+  const T=track(G.trk),s=size/TS;
+  c.save();c.translate(x,y);
+  c.globalAlpha=.75;pathOf(c,T,s);c.lineJoin='round';c.strokeStyle='#000';c.lineWidth=size*.07;c.stroke();
+  c.strokeStyle='#fff';c.lineWidth=size*.03;c.stroke();c.globalAlpha=1;
+  for(const p of G.players)if(!p.waiting)disc(c,p.x*s,p.y*s,size*(p.bot?.028:.04),COLORS[p.color].c);
+  c.restore();
+}
+function table(G,c,title,byPts){
+  c.fillStyle='rgba(6,9,32,.86)';c.fillRect(0,0,W,H);
+  U.txt(c,title,W/2,80,44,'#ffd23f',null,true);
+  const list=byPts?G.players.filter(p=>!p.waiting).sort((a,b)=>b.pts-a.pts):ranking(G);
+  U.rank(c,list.map(p=>({p,score:p.pts+' pts',tag:byPts||G.phase!=='results'?'':(p.fin?U.mmss(p.fin):'')})),W/2-360,140,720,76,30);
+}
+function drawAll(G,c,Q,code){
+  const div=[3,4,5][Q.level]||3;
+  if(G.phase==='lobby'){
+    c.fillStyle='#10163c';c.fillRect(0,0,W,H);
+  }else{
+    let views=G.players.filter(p=>!p.bot&&!p.waiting&&p.connected).slice(0,MAXH);
+    if(!views.length){const r=ranking(G);views=r.length?[r[0]]:[];}
+    const n=views.length;
+    views.forEach((p,i)=>{
+      if(n===1)drawView(G,c,p,0,0,W,H,div);
+      else if(n===2)drawView(G,c,p,0,i*H/2,W,H/2,div);
+      else drawView(G,c,p,(i%2)*W/2,(i>>1)*H/2,W/2,H/2,div);
+    });
+    if(n===2){box(c,0,H/2-2,W,4,'#000');drawMap(G,c,W-210,H/2-95,190);}
+    else if(n>=3){
+      box(c,0,H/2-2,W,4,'#000');box(c,W/2-2,0,4,H,'#000');
+      if(n===3){
+        box(c,W/2+2,H/2+2,W/2-2,H/2-2,'#10163c');
+        U.txt(c,track(G.trk).d.name,W*.75,H/2+30,24,'#ffd23f');
+        drawMap(G,c,W*.75-150,H/2+50,300);
+      }else drawMap(G,c,W/2-75,H/2-75,150);
+    }else drawMap(G,c,W-235,60,220);
+    if(G.phase==='countdown'){
+      const cc=Math.min(3,Math.max(1,Math.ceil(G.timer)));
+      U.txt(c,String(cc),W/2,H/2,150,'#ffd23f',null,true);
+      U.txt(c,(G.races>1?'Corrida '+(G.race+1)+'/'+G.races+' · ':'')+track(G.trk).d.name,W/2,H/2-110,36,'#fff',null,true);
+    }else if(G.phase==='play'){
+      if(G.goT<.9)U.txt(c,'VAI!',W/2,H/2,120,'#ffd23f',null,true);
+    }else if(G.phase==='results')table(G,c,track(G.trk).d.name+' · resultado',false);
+    else if(G.phase==='matchover'){
+      const w=G.players.find(p=>p.id===G.winnerId);
+      table(G,c,(w?w.name:'?')+(G.races>1?' VENCEU A COPA!':' VENCEU!'),true);
+    }
+  }
+  c.globalAlpha=.6;U.txt(c,'Sala '+(code||''),W/2,H-12,15,'#fff',null,true);c.globalAlpha=1;
+}
+
+function ctrlState(G,p){
+  const ph=G.phase;let msg='';
+  if(ph==='lobby')msg='Esperando todo mundo entrar…\n'+G.players.filter(q=>!q.bot).length+' piloto(s)';
+  else if(p.waiting)msg='Você entra na próxima corrida';
+  else if(ph==='countdown')msg='Prepare-se! O kart acelera sozinho';
+  else if(ph==='play'){if(p.fin)msg='Chegou em '+p.place+'º!';else if(p.wrong>.7)msg='CONTRAMÃO!';}
+  else if(ph==='results')msg='Você ficou em '+p.place+'º';
+  else if(ph==='matchover')msg=G.winnerId===p.id?'VOCÊ VENCEU!':'Fim da partida';
+  let hud='';
+  if(ph==='play'||ph==='countdown')hud=p.place+'º · Volta '+clamp(Math.floor(p.prog/NS)+1,1,G.laps)+'/'+G.laps+(p.item&&p.roll<=0?' · '+ITEMS[p.item]:'');
+  return{hud,msg,cd:[p.item&&p.roll<=0?1:.3,1,1]};
+}
+
+return{
+  id:'kart',name:'Kart da Resenha',icon:'🏎️',
+  desc:'Corrida em 3D estilo 16 bits, com tela dividida, itens e 5 pistas.',
+  info:'1 a 4 pilotos + bots',max:MAXP,
+  hint:'O kart acelera sozinho. Arraste o polegar para virar. ★ usa o item (Turbo, Disco, Óleo ou Escudo). Segure ↯ virando para derrapar e solte depois de 1 segundo para ganhar um mini turbo. ■ freia.',
+  keys:'Teclado: A/D ou setas viram, Espaço usa item, Shift derrapa, L freia.',
+  layout:[{r:30,b:30,s:112,ico:'★',bg:'linear-gradient(#ffd23f,#e09a00)'},
+    {r:158,b:40,s:96,ico:'↯',bg:'linear-gradient(#5ab0ff,#1e63e0)'},
+    {r:36,b:158,s:76,ico:'■',bg:'linear-gradient(#ff6b7a,#c0202f)'}],
+  options:[
+    {key:'track',label:'Pista',values:[{v:'cup',t:'Copa (as 5 em sequência)'}].concat(TRACKS.map((t,i)=>({v:i,t:t.name}))),def:'cup'},
+    {key:'laps',label:'Voltas',values:[{v:2,t:'2'},{v:3,t:'3'},{v:5,t:'5'}],def:3},
+    {key:'fill',label:'Bots',values:[{v:1,t:'completar 6 karts'},{v:0,t:'só os adicionados'}],def:1}],
+  create(){
+    const G=newGame();
+    const inst={id:'kart',G,max:MAXP,opts:{track:'cup',laps:3,fill:1},
+      add(o){return addPlayer(G,o);},
+      remove(id){removePlayer(G,id);},
+      addBot(){
+        const used=new Set(G.players.map(p=>p.name));
+        return addPlayer(G,{name:BOT_NAMES.find(n=>!used.has(n))||'Bot',bot:true});
+      },
+      start(){
+        if(inst.opts.fill)while(G.players.length<MAXP){if(!inst.addBot())break;}
+        else if(G.players.length<2)inst.addBot();
+        G.players.forEach(p=>{p.pts=0;});
+        const cup=inst.opts.track==='cup';
+        G.race=0;G.races=cup?TRACKS.length:1;G.laps=inst.opts.laps;
+        startRace(G,cup?0:inst.opts.track);
+      },
+      toLobby(){resetToLobby(G);},
+      step(dt){step(G,dt);},
+      draw(c,now,Q,code){drawAll(G,c,Q,code);},
+      phase(){return G.phase;},
+      ctrl(p){return ctrlState(G,p);},
+      count(){return G.players.filter(p=>p.connected||p.bot).length;}
+    };
+    return inst;
+  },
+  _:{TRACKS,track,NS,RW,WALL}
+};
+})();
+
+/* ===== banco de perguntas: pergunta|certa|errada|errada|errada ===== */
+const QB_GEN={
+g:`Qual empresa criou o Mario?|Nintendo|Sega|Sony|Atari
+Quem é o protagonista da série The Legend of Zelda?|Link|Zelda|Ganon|Epona
+No Minecraft, que material forma o portal para o Nether?|Obsidiana|Diamante|Ferro|Bedrock
+Em qual jogo você salta de um Ônibus de Batalha?|Fortnite|PUBG|Free Fire|Apex Legends
+Qual Pokémon é o número 25 da Pokédex?|Pikachu|Charmander|Bulbasaur|Eevee
+De que cor é o Sonic?|Azul|Vermelho|Verde|Amarelo
+No Among Us, como se chamam os traidores?|Impostores|Tripulantes|Fantasmas|Espiões
+Qual console a Sony lançou em 1994?|PlayStation|Mega Drive|Nintendo 64|Dreamcast
+Quantos fantasmas principais perseguem o Pac-Man?|4|3|5|6
+No Mario Kart, qual item com asas ataca o primeiro colocado?|Casco Azul|Casco Verde|Banana|Cogumelo
+Quem o Mario costuma resgatar nos jogos?|Princesa Peach|Princesa Zelda|Samus|Lara Croft
+No Minecraft, qual criatura explode quando chega perto?|Creeper|Zumbi|Esqueleto|Enderman
+Kratos é o protagonista de qual jogo?|God of War|Devil May Cry|Dark Souls|Assassin's Creed
+Como são chamadas as peças do Tetris?|Tetraminós|Pentaminós|Dominós|Polígonos
+Qual é a moeda virtual do Roblox?|Robux|V-Bucks|Minecoins|Gold
+Qual é o nome do irmão do Mario?|Luigi|Wario|Toad|Yoshi
+Qual é o dinossauro companheiro do Mario?|Yoshi|Bowser|Toad|Birdo
+Quem é o principal vilão da série Super Mario?|Bowser|Ganondorf|Dr. Eggman|King K. Rool
+Quem é o vilão clássico dos jogos do Sonic?|Dr. Eggman|Bowser|Ganon|Dr. Wily
+Qual é o amigo do Sonic que tem duas caudas?|Tails|Knuckles|Shadow|Amy
+Em GTA V, quantos protagonistas jogáveis existem?|3|1|2|4
+Qual o nome da cidade principal de GTA V?|Los Santos|Liberty City|Vice City|San Fierro
+Em The Witcher 3, qual é o nome do protagonista?|Geralt|Arthur|Joel|Ezio
+Quem é o protagonista de Red Dead Redemption 2?|Arthur Morgan|John Wick|Joel Miller|Nathan Drake
+Em The Last of Us, quem acompanha o Joel?|Ellie|Abby|Clementine|Lara
+Qual é a heroína da série Tomb Raider?|Lara Croft|Jill Valentine|Samus Aran|Bayonetta
+Quem é a caçadora de recompensas de Metroid?|Samus Aran|Lara Croft|Peach|Chun-Li
+Qual é o protagonista da série Halo?|Master Chief|Doom Slayer|Marcus Fenix|Commander Shepard
+Qual lutadora de Street Fighter é famosa pelos chutes?|Chun-Li|Cammy|Mai|Sakura
+Em Undertale, qual esqueleto é irmão do Papyrus?|Sans|Asgore|Toriel|Flowey
+Em Hollow Knight, qual é o nome do reino subterrâneo?|Hallownest|Pharloom|Lordran|Hyrule
+No Minecraft, qual é o chefe que fica no The End?|Ender Dragon|Wither|Warden|Guardião Ancião
+Quem criou o Minecraft?|Markus Persson (Notch)|Shigeru Miyamoto|Gabe Newell|Toby Fox
+Qual estúdio criou a série Dark Souls?|FromSoftware|Capcom|Ubisoft|Square Enix
+Qual empresa é dona da plataforma Steam?|Valve|Epic Games|Blizzard|Riot Games
+Qual empresa criou League of Legends?|Riot Games|Valve|Blizzard|Tencent Games
+Em Pokémon, qual tipo é forte contra Fogo?|Água|Planta|Gelo|Inseto
+Qual é o primeiro Pokémon da Pokédex nacional?|Bulbasaur|Pikachu|Mew|Charmander
+Em Resident Evil 2, qual policial é protagonista?|Leon Kennedy|Chris Redfield|Albert Wesker|Barry Burton
+Em Portal, qual é o nome da inteligência artificial vilã?|GLaDOS|Cortana|SHODAN|HAL 9000
+Em que jogo existe a cidade submarina de Rapture?|BioShock|Subnautica|SOMA|Dishonored`,
+f:`Qual filme mostra um robô que limpa a Terra?|WALL-E|Robôs|Big Hero 6|Tron
+Que animal é o Simba em O Rei Leão?|Leão|Tigre|Hiena|Leopardo
+Qual bruxo tem óculos redondos e uma cicatriz na testa?|Harry Potter|Percy Jackson|Merlin|Gandalf
+Em Toy Story, qual é o nome do cowboy?|Woody|Buzz|Rex|Slinky
+Em Frozen, como se chama o boneco de neve?|Olaf|Sven|Kristoff|Hans
+Qual filme tem o pirata Jack Sparrow?|Piratas do Caribe|Náufrago|Hook|A Ilha do Tesouro
+Como se chama o martelo do Thor?|Mjölnir|Stormbreaker|Gungnir|Excalibur
+Qual é o nome civil do Homem-Aranha clássico?|Peter Parker|Bruce Wayne|Clark Kent|Tony Stark
+Quem é o alter ego do Batman?|Bruce Wayne|Clark Kent|Barry Allen|Oliver Queen
+Quem é o pai de Luke Skywalker em Star Wars?|Darth Vader|Obi-Wan Kenobi|Yoda|Han Solo
+Qual é a cor do sabre de luz do Mace Windu?|Roxo|Verde|Azul|Vermelho
+Em Procurando Nemo, que tipo de peixe é o Nemo?|Peixe-palhaço|Peixe-espada|Baiacu|Cirurgião-patela
+Em Shrek, qual é o nome da princesa ogra?|Fiona|Aurora|Bela|Rapunzel
+Em Divertida Mente, qual emoção é azul?|Tristeza|Alegria|Raiva|Nojinho
+Em Monstros S.A., qual monstro verde tem um olho só?|Mike Wazowski|Sulley|Randall|Roz
+Qual filme tem um navio famoso que bate em um iceberg?|Titanic|Poseidon|Náufrago|Pearl Harbor
+Quem dirigiu Titanic e Avatar?|James Cameron|Steven Spielberg|Christopher Nolan|George Lucas
+Qual é o nome do planeta de Avatar?|Pandora|Arrakis|Krypton|Tatooine
+Em Jurassic Park, o que é recriado no parque?|Dinossauros|Mamutes|Dragões|Alienígenas
+O que permite a viagem no tempo em Vingadores: Ultimato?|Partículas Pym|Joias falsas|Vibranium|Energia Arc
+Qual é o metal do escudo do Capitão América?|Vibranium|Adamantium|Titânio|Uru
+Qual vilão estala os dedos em Guerra Infinita?|Thanos|Loki|Ultron|Hela
+Em Matrix, qual pílula o Neo escolhe?|Vermelha|Azul|Verde|Amarela
+Em De Volta para o Futuro, que carro vira máquina do tempo?|DeLorean|Mustang|Fusca|Camaro
+Quem é o hobbit que carrega o Um Anel até Mordor?|Frodo|Bilbo|Sam|Pippin
+Qual é o nome da escola de Harry Potter?|Hogwarts|Beauxbatons|Durmstrang|Nárnia
+Em Up: Altas Aventuras, o que faz a casa voar?|Balões|Um foguete|Hélices|Um dragão
+Em Ratatouille, que animal é o cozinheiro Remy?|Rato|Esquilo|Hamster|Guaxinim
+Em Os Incríveis, qual é o poder da Violeta?|Invisibilidade|Superforça|Elasticidade|Velocidade
+Qual palhaço é o vilão de It: A Coisa?|Pennywise|Coringa|Art|Jigsaw
+Quem interpretou Tony Stark no Universo Marvel?|Robert Downey Jr.|Chris Evans|Chris Hemsworth|Mark Ruffalo
+Em Kung Fu Panda, qual é o nome do panda?|Po|Shifu|Tai Lung|Oogway
+Em Encanto, qual é o sobrenome da família?|Madrigal|Rivera|Mendoza|Vargas
+Em Viva: A Vida é uma Festa, qual é o sonho do Miguel?|Ser músico|Ser jogador|Ser chef|Ser pintor
+Qual agente secreto tem o código 007?|James Bond|Ethan Hunt|Jason Bourne|John Wick
+Em Homem de Ferro, como se chama a primeira IA assistente?|J.A.R.V.I.S.|FRIDAY|Cortana|Ultron
+Quantos filmes principais tem a saga O Senhor dos Anéis?|3|2|4|6
+Qual filme brasileiro mostra Zé Pequeno?|Cidade de Deus|Tropa de Elite|Carandiru|Central do Brasil
+Qual é o capitão do filme Tropa de Elite?|Capitão Nascimento|Capitão Fábio|Capitão Gancho|Capitão Rocha
+No filme O Auto da Compadecida, quem é amigo de João Grilo?|Chicó|Severino|Vicentão|Eurico`,
+c:`Quantos planetas tem o Sistema Solar?|8|9|7|10
+Qual é o maior oceano do mundo?|Pacífico|Atlântico|Índico|Ártico
+Quantos lados tem um hexágono?|6|5|7|8
+Qual é o animal terrestre mais rápido?|Guepardo|Leão|Cavalo|Avestruz
+Quanto é 7 x 8?|56|54|48|64
+Qual gás o corpo humano precisa respirar para viver?|Oxigênio|Hélio|Nitrogênio|Metano
+Qual é o maior planeta do Sistema Solar?|Júpiter|Saturno|Netuno|Terra
+Qual é a capital da França?|Paris|Lyon|Marselha|Nice
+Qual é o maior animal do mundo?|Baleia-azul|Elefante|Tubarão-baleia|Girafa
+Em que direção o Sol nasce?|Leste|Oeste|Norte|Sul
+Quantas cores tem o arco-íris?|7|5|6|8
+Qual metal é líquido na temperatura ambiente?|Mercúrio|Ferro|Alumínio|Cobre
+Qual é o osso mais longo do corpo humano?|Fêmur|Tíbia|Úmero|Costela
+Quantos jogadores de cada time ficam em campo no futebol?|11|10|12|9
+Quem pintou a Mona Lisa?|Leonardo da Vinci|Michelangelo|Van Gogh|Picasso
+Qual é a capital do Japão?|Tóquio|Quioto|Osaka|Seul
+Qual é o menor número primo?|2|1|3|0
+Qual instrumento tem teclas brancas e pretas?|Piano|Violão|Flauta|Bateria
+Qual planeta é conhecido como Planeta Vermelho?|Marte|Vênus|Mercúrio|Júpiter
+Qual planeta é famoso pelos seus anéis?|Saturno|Marte|Vênus|Mercúrio
+Qual é a fórmula química da água?|H2O|CO2|O2|NaCl
+Qual órgão bombeia o sangue pelo corpo?|Coração|Pulmão|Fígado|Rim
+Quanto é a raiz quadrada de 144?|12|14|11|16
+Quantos minutos tem um dia?|1440|1240|1600|3600
+Qual é a capital da Itália?|Roma|Milão|Veneza|Nápoles
+Qual é a capital da Argentina?|Buenos Aires|Córdoba|Santiago|Montevidéu
+Qual é a capital da Austrália?|Camberra|Sydney|Melbourne|Perth
+Em qual país ficam as pirâmides de Gizé?|Egito|México|Peru|Iraque
+Qual é a montanha mais alta acima do nível do mar?|Everest|K2|Aconcágua|Kilimanjaro
+Qual é o maior país do mundo em território?|Rússia|Canadá|China|Estados Unidos
+Qual animal é o único mamífero que voa de verdade?|Morcego|Esquilo-voador|Pinguim|Avestruz
+Quem formulou a teoria da relatividade?|Einstein|Newton|Galileu|Darwin
+Em que ano o homem pisou na Lua pela primeira vez?|1969|1959|1975|1981
+Qual é o símbolo químico do ouro?|Au|Ag|Fe|Ou
+Quantos graus tem a soma dos ângulos de um triângulo?|180|90|270|360
+Qual processo as plantas usam para produzir alimento?|Fotossíntese|Digestão|Fermentação|Evaporação
+Qual é a estrela mais próxima da Terra?|Sol|Sirius|Vega|Polaris
+Qual é o idioma com mais falantes nativos?|Mandarim|Inglês|Hindi|Árabe
+Quantos dentes permanentes tem um adulto, contando os sisos?|32|28|30|36
+Qual invenção é atribuída a Santos Dumont com o 14-Bis?|Avião|Telefone|Rádio|Lâmpada`,
+b:`Qual é a capital do Brasil?|Brasília|Rio de Janeiro|São Paulo|Salvador
+Qual é o maior rio do Brasil?|Rio Amazonas|São Francisco|Paraná|Tocantins
+Qual é a capital de Mato Grosso do Sul?|Campo Grande|Dourados|Corumbá|Cuiabá
+Qual seleção tem mais títulos da Copa do Mundo masculina?|Brasil|Alemanha|Itália|Argentina
+Qual é a moeda do Brasil?|Real|Peso|Dólar|Cruzeiro
+Qual festa tem desfile de escolas de samba?|Carnaval|Festa Junina|Oktoberfest|Boi de Parintins
+Qual grande planície alagável fica em parte no MS?|Pantanal|Cerrado|Caatinga|Pampa
+Qual prato típico leva feijão preto e carnes de porco?|Feijoada|Moqueca|Acarajé|Baião de dois
+Qual é o maior estado do Brasil em área?|Amazonas|Pará|Mato Grosso|Minas Gerais
+Quem escreveu Dom Casmurro?|Machado de Assis|José de Alencar|Clarice Lispector|Monteiro Lobato
+No Sítio do Picapau Amarelo, qual é a boneca falante?|Emília|Narizinho|Dona Benta|Cuca
+Qual arte brasileira mistura luta, dança e música?|Capoeira|Judô|Karatê|Taekwondo
+Em qual cidade fica o Cristo Redentor?|Rio de Janeiro|Salvador|Recife|Brasília
+Qual é o maior país da América do Sul?|Brasil|Argentina|Peru|Colômbia
+Qual é o ingrediente que adoça o brigadeiro tradicional?|Leite condensado|Mel|Rapadura|Melado
+Quem é conhecido como o Rei do Futebol?|Pelé|Neymar|Garrincha|Ronaldo
+Em que ano o Brasil foi descoberto pelos portugueses?|1500|1492|1530|1600
+Em que ano o Brasil se tornou independente?|1822|1808|1889|1922
+Em que ano foi proclamada a República no Brasil?|1889|1822|1888|1930
+Qual lei aboliu a escravidão em 1888?|Lei Áurea|Lei do Ventre Livre|Lei Eusébio|Lei dos Sexagenários
+Quem proclamou a Independência do Brasil?|Dom Pedro I|Dom Pedro II|Tiradentes|Deodoro da Fonseca
+Quem foi o primeiro presidente do Brasil?|Deodoro da Fonseca|Getúlio Vargas|Floriano Peixoto|Juscelino
+Qual presidente inaugurou Brasília?|Juscelino Kubitschek|Getúlio Vargas|Jânio Quadros|João Goulart
+Qual é a capital da Bahia?|Salvador|Ilhéus|Recife|Aracaju
+Qual é a capital de Mato Grosso?|Cuiabá|Campo Grande|Goiânia|Palmas
+Qual é a capital do Amazonas?|Manaus|Belém|Macapá|Boa Vista
+Qual é a capital do Paraná?|Curitiba|Londrina|Maringá|Florianópolis
+Qual é a capital de Pernambuco?|Recife|Olinda|Natal|Maceió
+Qual cidade de MS é famosa por rios de água cristalina?|Bonito|Três Lagoas|Ponta Porã|Naviraí
+Qual ave grande é símbolo do Pantanal?|Tuiuiú|Tucano|Arara-azul|Ema
+Qual piloto brasileiro foi tricampeão de F1 em 1991?|Ayrton Senna|Rubens Barrichello|Felipe Massa|Emerson Fittipaldi
+Qual ritmo nordestino tem sanfona, zabumba e triângulo?|Forró|Samba|Funk|Bossa nova
+Quem é conhecido como o Rei do Baião?|Luiz Gonzaga|Gilberto Gil|Caetano Veloso|Tim Maia
+Qual bebida é típica de MS, tomada gelada com erva-mate?|Tereré|Quentão|Guaraná|Cajuína
+Qual fruta roxa amazônica é servida na tigela?|Açaí|Cupuaçu|Jabuticaba|Graviola
+Qual animal aparece na nota de 100 reais?|Garoupa|Onça-pintada|Arara|Tartaruga
+Qual animal aparece na nota de 200 reais?|Lobo-guará|Onça-pintada|Mico-leão|Tamanduá
+Quantas estrelas formam o Cruzeiro do Sul na bandeira?|5|3|7|9
+Quais cores predominam na bandeira do Brasil?|Verde e amarelo|Azul e vermelho|Verde e vermelho|Preto e amarelo
+O que está escrito na bandeira do Brasil?|Ordem e Progresso|Paz e Amor|Liberdade e Justiça|Deus e Pátria`
+};
+
+/* animes: [fácil, normal, difícil] */
+const QB_ANIME={
+op:{n:'One Piece',d:[
+`Qual é o sonho do Luffy?|Ser o Rei dos Piratas|Ser Almirante|Ser Hokage|Abrir um restaurante
+Qual fruta deu a Luffy o corpo de borracha?|Gomu Gomu no Mi|Mera Mera no Mi|Ope Ope no Mi|Hie Hie no Mi
+Quem é o espadachim do bando do Chapéu de Palha?|Zoro|Sanji|Usopp|Franky
+Quem é o cozinheiro do bando?|Sanji|Jinbe|Brook|Chopper
+Quem é a navegadora do bando?|Nami|Robin|Vivi|Hancock
+Que animal é o médico Chopper?|Rena|Cachorro|Guaxinim|Urso
+Quantas espadas o Zoro usa em seu estilo principal?|3|1|2|4
+Quem deu o chapéu de palha ao Luffy?|Shanks|Roger|Garp|Ace
+Qual é o nome do primeiro navio oficial do bando?|Going Merry|Thousand Sunny|Red Force|Moby Dick
+Quem é o atirador do bando?|Usopp|Brook|Zoro|Franky`,
+`Qual é o nome do segundo navio do bando?|Thousand Sunny|Going Merry|Oro Jackson|Red Force
+Quem era o irmão que Luffy tentou salvar em Marineford?|Ace|Sabo|Garp|Jinbe
+Quem é o músico esqueleto do bando?|Brook|Franky|Jinbe|Kuma
+Quem foi o Rei dos Piratas antes da era atual?|Gol D. Roger|Barba Branca|Rayleigh|Xebec
+Quem comandava o Arlong Park?|Arlong|Kuro|Don Krieg|Buggy
+Qual pirata de nariz vermelho é um palhaço?|Buggy|Crocodile|Moria|Doflamingo
+Que habilidade tem a fruta da Nico Robin?|Fazer brotar membros|Ler mentes|Virar areia|Teletransporte
+Qual vilão de Alabasta controla areia?|Crocodile|Enel|Lucci|Moria
+Quem é o avô do Luffy?|Garp|Sengoku|Rayleigh|Dragon
+Quem é o pai do Luffy?|Dragon|Roger|Garp|Shanks`,
+`Qual é o verdadeiro nome da fruta Gomu Gomu?|Hito Hito, modelo Nika|Hito Hito, modelo Buda|Uo Uo, modelo Seiryu|Tori Tori, modelo Fênix
+Qual é a recompensa de Luffy depois de Wano?|3 bilhões|1,5 bilhão|500 milhões|5,6 bilhões
+Como se chama a última ilha da Grand Line?|Laugh Tale|Elbaf|Zou|Skypiea
+Quem é o capitão dos Piratas do Coração?|Law|Kid|Bege|Hawkins
+Qual Yonkou era o capitão do Moby Dick?|Barba Branca|Kaido|Big Mom|Barba Negra
+Qual membro da CP9 usa a forma de leopardo?|Lucci|Kaku|Jabra|Blueno
+Em que ilha fica o deus Enel?|Skypiea|Water 7|Little Garden|Drum
+Qual é o nome da espada preta de Mihawk?|Yoru|Enma|Shusui|Wado Ichimonji
+Qual espada de Oden o Zoro recebe em Wano?|Enma|Ame no Habakiri|Kitetsu|Yoru
+Quem criou o Thousand Sunny?|Franky|Iceburg|Tom|Usopp`]},
+hxh:{n:'Hunter x Hunter',d:[
+`Quem é o protagonista de Hunter x Hunter?|Gon|Killua|Kurapika|Leorio
+Qual é o melhor amigo de Gon?|Killua|Hisoka|Illumi|Netero
+De que família de assassinos é o Killua?|Zoldyck|Freecss|Nostrade|Kurta
+Quem o Gon quer encontrar ao virar Hunter?|O pai, Ging|A mãe|O avô|Um irmão
+Qual mágico usa cartas como arma?|Hisoka|Chrollo|Feitan|Morel
+Como se chama a energia usada nas lutas?|Nen|Chakra|Haki|Reiatsu
+Qual membro do grupo quer ser médico?|Leorio|Kurapika|Gon|Killua
+Que arma o Gon leva no começo?|Vara de pescar|Espada|Arco|Bastão
+Qual é o nome da organização de ladrões?|Trupe Fantasma|Akatsuki|Zodíacos|Mugiwaras
+O que acontece com os olhos do clã Kurta quando se irritam?|Ficam escarlates|Ficam dourados|Ficam brancos|Somem`,
+`Quem é o líder da Trupe Fantasma?|Chrollo|Uvogin|Nobunaga|Feitan
+Qual é o golpe principal do Gon?|Jajanken|Rasengan|Godspeed|Bungee Gum
+Como se chama a habilidade elástica do Hisoka?|Bungee Gum|Texture Surprise|Chain Jail|Big Bang
+Qual categoria de Nen é a do Killua?|Transformação|Intensificação|Emissão|Conjuração
+Qual categoria de Nen é a do Gon?|Intensificação|Transformação|Manipulação|Especialização
+Em qual arco há um jogo de videogame feito com Nen?|Greed Island|Yorknew|Formigas Quimera|Arena Celestial
+Quem é o irmão mais velho de Killua que usa agulhas?|Illumi|Milluki|Kalluto|Silva
+Quem era o presidente da Associação Hunter?|Netero|Ging|Pariston|Biscuit
+Quem é a professora de Nen em Greed Island?|Biscuit|Menchi|Palm|Canary
+Qual arma de Nen o Kurapika usa?|Correntes|Espadas|Fios|Cartas`,
+`Qual é o nome do Rei das Formigas Quimera?|Meruem|Pitou|Youpi|Pouf
+Quem joga Gungi com o Rei?|Komugi|Palm|Reina|Alluka
+Qual é o número de categorias de Nen?|6|4|5|7
+Como se chama o cachorro gigante da família Zoldyck?|Mike|Zebro|Canary|Gotoh
+Qual é a habilidade de Netero com uma estátua gigante?|100-Type Guanyin|Susanoo|Black Voice|Deep Purple
+Qual é a irmã de Killua que realiza desejos?|Alluka|Kalluto|Menchi|Neon
+Qual habilidade elétrica acelera os reflexos de Killua?|Godspeed|Whirlwind|Thunderbolt|Rhythm Echo
+Quem é o mentor de Nen do Gon e Killua na Arena Celestial?|Wing|Zushi|Kite|Morel
+Em que cidade ocorre o leilão do arco da Trupe?|Yorknew|Padokea|Meteoro|NGL
+Quem foi o primeiro a encontrar Gon e falar de Ging?|Kite|Satotz|Tonpa|Hanzo`]},
+jjk:{n:'Jujutsu Kaisen',d:[
+`Quem é o protagonista de Jujutsu Kaisen?|Yuji Itadori|Satoru Gojo|Megumi|Yuta
+O dedo de qual maldição o Itadori engole?|Sukuna|Mahito|Jogo|Hanami
+Qual professor usa venda nos olhos?|Gojo|Nanami|Geto|Kusakabe
+Qual colega do Itadori invoca sombras?|Megumi|Todo|Inumaki|Maki
+Qual aluna luta com martelo e pregos?|Nobara|Maki|Miwa|Mai
+Como se chama a energia usada pelos feiticeiros?|Energia Amaldiçoada|Nen|Chakra|Haki
+Qual aluno é um panda?|Panda|Toge|Kokichi|Noritoshi
+Qual aluno fala só ingredientes de onigiri?|Inumaki|Todo|Yuta|Megumi
+Quantos dedos de Sukuna existem?|20|10|12|30
+Qual é o mestre do terno que odeia hora extra?|Nanami|Gojo|Ijichi|Yaga`,
+`Como se chama a expansão de domínio de Gojo?|Vazio Imensurável|Santuário Malevolente|Jardim das Sombras|Caixão de Ferro
+Como se chama o domínio de Sukuna?|Santuário Malevolente|Vazio Imensurável|Autoincorporação|Horizonte Cativante
+Qual golpe de faísca negra é famoso no anime?|Black Flash|Rasengan|Getsuga|Hollow Purple
+Qual maldição remodela a alma das pessoas?|Mahito|Jogo|Dagon|Hanami
+Quem é o protagonista do filme Jujutsu Kaisen 0?|Yuta Okkotsu|Yuji Itadori|Toge|Megumi
+Qual é o nome da maldição ligada a Yuta?|Rika|Mimiko|Nanako|Tsumiki
+Quem chama Itadori de "melhor amigo"?|Todo|Mechamaru|Kamo|Junpei
+Onde acontece o grande incidente em que Gojo é selado?|Shibuya|Shinjuku|Kyoto|Sendai
+Qual objeto é usado para selar Gojo?|Reino da Prisão|Lança Invertida|Corda Negra|Caixa de Pandora
+Qual feiticeiro caiu para o lado do mal e comandava uma seita?|Geto|Nanami|Yaga|Kusakabe`,
+`Qual assassino sem energia amaldiçoada quase matou Gojo no passado?|Toji Fushiguro|Choso|Naoya|Ogami
+Qual é o nome do antigo feiticeiro que usa o corpo de Geto?|Kenjaku|Uraume|Tengen|Yorozu
+Qual é a técnica inata de Megumi?|Dez Sombras|Seis Olhos|Sem Limites|Manipulação de Sangue
+Qual é o shikigami mais forte das Dez Sombras?|Mahoraga|Nue|Toad|Cão Divino
+Qual técnica de Gojo une Azul e Vermelho?|Roxo (Hollow Purple)|Branco|Preto|Dourado
+Qual maldição manipula sangue e chama Itadori de irmão?|Choso|Eso|Jogo|Haruta
+Qual é a proporção usada na técnica de Nanami?|7:3|5:5|8:2|6:4
+Quem é o diretor da escola de Tóquio?|Yaga|Gakuganji|Ijichi|Mei Mei
+Que ser imortal mantém as barreiras do Japão?|Tengen|Sukuna|Kenjaku|Mahito
+Qual feiticeira usa corvos?|Mei Mei|Utahime|Shoko|Momo`]},
+mha:{n:'My Hero Academia',d:[
+`Quem é o protagonista de My Hero Academia?|Izuku Midoriya|Bakugo|Todoroki|Iida
+Como se chama a individualidade herdada por Midoriya?|One For All|All For One|Explosão|Meio-Frio Meio-Quente
+Quem é o herói número 1 no começo da história?|All Might|Endeavor|Hawks|Eraser Head
+Qual é o apelido de herói do Midoriya?|Deku|Red Riot|Shoto|Ingenium
+Qual colega cria explosões?|Bakugo|Kirishima|Kaminari|Sero
+Qual é a escola de heróis da história?|U.A.|Shiketsu|Ketsubutsu|Hogwarts
+Qual colega controla gelo e fogo?|Todoroki|Tokoyami|Aoyama|Ojiro
+Qual garota faz objetos flutuarem?|Uraraka|Ashido|Jiro|Asui
+Qual colega tem características de sapo?|Asui (Tsuyu)|Hagakure|Yaoyorozu|Uraraka
+Como se chamam os superpoderes na história?|Individualidades|Frutas|Stands|Magias`,
+`Qual professor apaga individualidades com o olhar?|Aizawa|Present Mic|Cementoss|Vlad King
+Quem lidera a Liga dos Vilões?|Shigaraki|Dabi|Toga|Twice
+Quem é o pai de Todoroki?|Endeavor|All Might|Hawks|Stain
+Qual vilão é chamado de Assassino de Heróis?|Stain|Overhaul|Muscular|Dabi
+Qual colega endurece o corpo?|Kirishima|Sato|Shoji|Koda
+Qual vilã se transforma usando sangue?|Toga|Magne|Lady Nagant|Mustard
+Qual colega cria objetos a partir do corpo?|Yaoyorozu|Hatsume|Jiro|Ashido
+Qual é o grande inimigo de All Might?|All For One|Stain|Muscular|Re-Destro
+Qual colega tem a Dark Shadow?|Tokoyami|Shinso|Monoma|Tetsutetsu
+Que fraqueza tem o poder de Kaminari ao exagerar?|Fica bobo|Desmaia|Perde a voz|Fica invisível`,
+`Qual é o nome verdadeiro de All Might?|Toshinori Yagi|Enji Todoroki|Shota Aizawa|Keigo Takami
+Quem foi a mestra de All Might no One For All?|Nana Shimura|Recovery Girl|Midnight|Mt. Lady
+Qual é o nome verdadeiro de Shigaraki?|Tenko Shimura|Toya Todoroki|Jin Bubaigawara|Kai Chisaki
+Quem é na verdade o vilão Dabi?|Toya Todoroki|Natsuo Todoroki|Tenko Shimura|Keigo Takami
+Qual vilão é chamado de Overhaul?|Kai Chisaki|Rikiya Yotsubashi|Chikazoku|Gigantomachia
+Qual menina com um chifre rebobina o corpo?|Eri|Kota|Mahoro|Melissa
+Qual herói consegue atravessar objetos?|Mirio (Lemillion)|Tamaki|Nejire|Fat Gum
+Qual é o nome de herói de Keigo Takami?|Hawks|Edgeshot|Kamui Woods|Mirko
+Quantos usuários do One For All vêm antes de Midoriya?|8|5|6|10
+Qual estudante do curso geral controla a mente?|Shinso|Monoma|Hatsume|Awase`]},
+fri:{n:'Frieren e a Jornada para o Além',d:[
+`Que tipo de ser é a Frieren?|Elfa|Humana|Anã|Demônia
+Qual é o nome do herói que liderou o grupo de Frieren?|Himmel|Heiter|Eisen|Stark
+Quem é a aprendiz humana de Frieren?|Fern|Sein|Aura|Serie
+Quem o grupo de Himmel derrotou?|O Rei Demônio|Um dragão|Um imperador|Um deus
+Qual é o guerreiro jovem que viaja com Frieren?|Stark|Kraft|Denken|Land
+Qual guerreiro anão fez parte do grupo do herói?|Eisen|Stark|Voll|Genau
+Qual sacerdote bebedor fez parte do grupo do herói?|Heiter|Sein|Kraft|Lernen
+Qual é a especialidade de Frieren?|Magia|Espada|Arco|Cura
+Que arma o Stark usa?|Machado|Espada|Lança|Martelo
+Quanto durou a jornada do grupo de Himmel?|10 anos|1 ano|5 anos|50 anos`,
+`Quem foi a mestra de Frieren?|Flamme|Serie|Fern|Aura
+Que objeto assustador costuma morder a Frieren?|Baú mímico|Livro|Espelho|Cajado
+Quem criou Fern antes de ela seguir com Frieren?|Heiter|Eisen|Himmel|Sein
+Qual demônia usa uma balança para dominar as almas?|Aura|Lügner|Linie|Solitär
+Como Aura era conhecida?|A Guilhotina|A Serpente|A Rainha Negra|A Ceifadora
+Qual sacerdote adulto se junta ao grupo por um tempo?|Sein|Kraft|Genau|Richter
+Qual magia de ataque Frieren e Fern mais usam?|Zoltraak|Judradjim|Reelseiden|Catastravia
+Como se chama o lugar onde as almas descansam?|Aureole|Äußerst|Weise|Strahl
+Que exame Fern e Frieren fazem na cidade de Äußerst?|De mago de 1ª classe|De herói|De sacerdote|De guerreiro
+Qual flor Himmel queria mostrar a Frieren?|Flor da lua azul|Rosa negra|Lírio dourado|Cerejeira branca`,
+`Quem é a fundadora da associação continental de magia?|Serie|Flamme|Sense|Übel
+Qual maga corta tudo que imagina conseguir cortar?|Übel|Methode|Kanne|Lawine
+Que mago idoso tem papel importante na segunda fase do exame?|Denken|Lernen|Falsch|Ehre
+Qual é a dupla de magas amigas que controla água e gelo?|Kanne e Lawine|Übel e Methode|Sense e Ehre|Fern e Laufen
+Qual examinadora controla os próprios cabelos?|Sense|Serie|Edel|Blei
+Qual monstro-espelho cria clones na masmorra do exame?|Spiegel|Mímico|Golem|Qual
+Qual demônio selado criou o Zoltraak?|Qual|Macht|Draht|Schlacht
+Há quantos anos Frieren vive aproximadamente, no mínimo?|Mais de mil|Uns 100|Uns 300|Uns 500
+Quem foi o mestre de Stark?|Eisen|Himmel|Stoltz|Kraft
+O que Flamme ensinou Frieren a esconder dos demônios?|A mana|A idade|O nome|As orelhas`]},
+kny:{n:'Demon Slayer (Kimetsu no Yaiba)',d:[
+`Quem é o protagonista de Demon Slayer?|Tanjiro|Zenitsu|Inosuke|Genya
+Como se chama a irmã do Tanjiro?|Nezuko|Kanao|Shinobu|Mitsuri
+Quem usa uma máscara de javali?|Inosuke|Zenitsu|Sabito|Genya
+Quem luta melhor quando dorme?|Zenitsu|Inosuke|Tanjiro|Giyu
+Quem é o principal vilão, o primeiro demônio?|Muzan|Akaza|Doma|Rui
+O que derrota os demônios além das lâminas especiais?|Luz do sol|Água fria|Sal|Música
+Qual Hashira usa a Respiração da Água?|Giyu|Rengoku|Uzui|Sanemi
+O que Nezuko leva na boca?|Um bambu|Um pano|Uma flor|Um osso
+Como são chamados os caçadores mais fortes?|Hashiras|Ninjas|Capitães|Alquimistas
+Qual Hashira do fogo aparece no Trem Infinito?|Rengoku|Tengen|Obanai|Gyomei`,
+`Qual demônio é o vilão do Trem Infinito?|Enmu|Rui|Gyutaro|Hantengu
+Quem enfrenta Rengoku no fim do Trem Infinito?|Akaza|Doma|Kokushibo|Muzan
+Qual é o Hashira do Som?|Tengen Uzui|Muichiro|Sanemi|Obanai
+Qual Hashira usa veneno de glicínia?|Shinobu|Mitsuri|Kanae|Tamayo
+Quem treinou Tanjiro no começo?|Urokodaki|Jigoro|Kagaya|Shinjuro
+Como se chama a dança ligada à família de Tanjiro?|Hinokami Kagura|Sakura Odori|Kitsune Mai|Ryu no Mai
+Quais os irmãos demônios do Distrito do Entretenimento?|Daki e Gyutaro|Rui e Enmu|Susamaru e Yahaba|Nakime e Kaigaku
+Qual é o nome das espadas dos caçadores?|Nichirin|Zanpakuto|Katon|Ryujin
+Qual Hashira usa a Respiração do Amor?|Mitsuri|Shinobu|Kanao|Aoi
+Qual é a Respiração do Zenitsu?|Trovão|Vento|Fera|Névoa`,
+`Qual demônio é a Lua Superior 1?|Kokushibo|Doma|Akaza|Gyokko
+Qual demônio é a Lua Superior 2?|Doma|Kokushibo|Nakime|Hantengu
+Quem criou a Respiração do Sol?|Yoriichi|Sumiyoshi|Michikatsu|Tanjuro
+Qual é o Hashira da Névoa?|Muichiro Tokito|Obanai Iguro|Gyomei|Giyu
+Qual é o Hashira da Pedra?|Gyomei Himejima|Sanemi|Uzui|Rengoku
+Como se chama a médica demônio que ajuda Tanjiro?|Tamayo|Nakime|Susamaru|Aoi
+Qual é o chefe da organização de caçadores?|Kagaya Ubuyashiki|Urokodaki|Shinjuro|Haganezuka
+Quem é o ferreiro temperamental de Tanjiro?|Haganezuka|Kotetsu|Kanamori|Tecchin
+Qual cor fica a espada de Tanjiro?|Preta|Azul|Amarela|Vermelha
+Qual é o irmão de Sanemi?|Genya|Sabito|Murata|Yushiro`]},
+slf:{n:'Shangri-La Frontier',d:[
+`Qual é o nome do avatar do protagonista?|Sunraku|Psyger|Pencilgon|Oikatzo
+Que máscara o Sunraku usa no jogo?|Cabeça de ave|Cabeça de lobo|Capacete de ferro|Máscara de raposa
+Que tipo de jogo o Rakuro costumava jogar?|Jogos ruins (kusoge)|Jogos de futebol|Jogos de cartas|Jogos de fazenda
+O que é Shangri-La Frontier na história?|Um jogo de realidade virtual|Um mangá|Um reino real|Um torneio de cartas
+Qual é o nome real do Sunraku?|Rakuro Hizutome|Kei Uomi|Rei Saiga|Towa Amane
+Que coelha acompanha o Sunraku?|Emul|Bilac|Akane|Lulu
+Qual é o nome do lobo lendário que o marca?|Lycagon|Fenrir|Wethermon|Ctarnidd
+Quem tem uma paixão secreta pelo Rakuro?|Rei Saiga|Towa|Akane|Emul
+Qual arma o Sunraku gosta de usar em dupla?|Lâminas|Martelos|Arcos|Cajados
+Como são chamados os chefes lendários únicos?|Sete Colossos|Sete Reis|Quatro Deuses|Doze Guardiões`,
+`Qual é o avatar de Rei Saiga?|Psyger-0|Oikatzo|Arthur Pencilgon|Animalia
+Qual é o avatar da amiga modelo de Sunraku?|Arthur Pencilgon|Psyger-100|Emul|Sword of Wethermon
+Qual é o avatar do gamer profissional amigo de Sunraku?|Oikatzo|Kyokugen|Akitsuakane|Ruist
+Em que período Lycagon costuma ser associado?|Noite|Manhã|Meio-dia|Tarde
+Qual colosso é o samurai que guarda um túmulo?|Wethermon|Ctarnidd|Siegwurm|Lycagon
+Que animal é o mestre Vysache?|Coelho|Gato|Lobo|Urso
+Qual marca Lycagon deixa no Sunraku?|Uma maldição no corpo|Uma coroa|Uma cauda|Um terceiro olho
+A maldição de Lycagon impede Sunraku de quê?|Vestir armadura no corpo|Falar no jogo|Correr|Usar itens
+Qual é a profissão de Towa Amane fora do jogo?|Modelo|Médica|Professora|Cantora de ópera`,
+`Qual colosso se chama Wethermon, o ...?|Guardião do Túmulo|Senhor do Céu|Rei do Abismo|Devorador
+Qual colosso vive ligado ao mar profundo?|Ctarnidd|Wethermon|Lycagon|Orochi
+Qual é o nome da organização de PKs de Pencilgon?|Ashura Kai|Black Wolves|Library|Animalia
+Quem lidera o clã Black Wolves?|Psyger-100|Psyger-0|Animalia|Kyoukyou
+Como se chama o jogo ruim que Sunraku jogava antes?|Faeria Chronicle Online|Dragon Quest|Final Fantasy|Berserk Online
+Qual clã é focado em estudar a história do jogo?|Library|Black Wolves|Ashura Kai|Wolfgang
+Qual coelho guerreiro é o chefe da guilda e mestre de Sunraku?|Vysache|Bilac|Emul|Elk
+Qual é a ferreira coelha da família de Vysache?|Bilac|Emul|Aiza|Sena
+Qual jogo de luta ruim o Rakuro jogava com os amigos?|Berserk Online Passion|Street Brawl|Tekken X|Fist of God
+Qual cidade é a terceira do início do jogo?|Thirdrema|Firstia|Fifticia|Secandill`]},
+rz:{n:'Re:Zero',d:[
+`Quem é o protagonista de Re:Zero?|Subaru|Reinhard|Julius|Otto
+Qual é o poder de Subaru?|Retorno pela Morte|Imortalidade total|Voar|Ler mentes
+Quem é a meia-elfa de cabelos prateados?|Emilia|Rem|Ram|Felt
+Quem é a empregada de cabelos azuis?|Rem|Ram|Beatrice|Petra
+Quem é a irmã de cabelos rosa de Rem?|Ram|Frederica|Echidna|Meili
+Qual é o nome do espírito gato de Emilia?|Puck|Plue|Kero|Happy
+Quem é o dono da mansão que usa maquiagem de palhaço?|Roswaal|Wilhelm|Aldebaran|Petelgeuse
+Quem cuida da biblioteca proibida?|Beatrice|Priscilla|Crusch|Anastasia
+Quem é chamado de Santo da Espada?|Reinhard|Julius|Garfiel|Wilhelm
+Qual é o dragão terrestre de Subaru?|Patrasche|Yozo|Plasma|Fufu`,
+`Qual bispo do pecado representa a Preguiça?|Petelgeuse|Regulus|Sirius|Lye
+Qual monstro gigante é derrotado no caminho da capital?|Baleia Branca|Grande Coelho|Grande Serpente|Dragão Vermelho
+Qual bruxa Subaru encontra em um chá no Santuário?|Echidna|Minerva|Typhon|Daphne
+Como se chama a bruxa da Inveja?|Satella|Sekhmet|Carmilla|Echidna
+Qual mercador se torna amigo de Subaru?|Otto|Ricardo|Kiritaka|Liliana
+Qual é a família de Rem e Ram?|Clã dos Oni|Clã dos Elfos|Clã dos Dragões|Clã das Feras
+Quem é o guerreiro meio-fera do Santuário?|Garfiel|Ricardo|Tivey|Gaston
+Qual candidata ao trono é arrogante e veste vermelho?|Priscilla|Crusch|Anastasia|Felt
+Quem é o velho espadachim chamado Demônio da Espada?|Wilhelm|Rom|Heinkel|Miklotov
+Quem é a assassina que ataca no armazém de Rom?|Elsa|Meili|Capella|Sirius`,
+`Qual bispo representa a Ganância?|Regulus|Petelgeuse|Ley|Capella
+Qual bispo representa a Luxúria?|Capella|Sirius|Louis|Typhon
+Qual bispo representa a Ira?|Sirius|Capella|Roy|Pandora
+Qual é o sobrenome de Subaru?|Natsuki|Kirigaya|Satou|Hizutome
+Qual é o nome do país da história?|Lugunica|Vollachia|Kararagi|Gusteko
+Que criaturas pequenas devoram tudo no Santuário?|Grande Coelho|Ratos negros|Lobos demônios|Gafanhotos
+Qual é a habilidade invisível de Subaru ligada à Preguiça?|Invisible Providence|Cor Leonis|Od Laguna|El Minya
+Quem pertence ao grupo de Crusch e usa magia de cura?|Ferris|Julius|Al|Ricardo
+Qual é a cidade das águas do ataque dos bispos?|Priestella|Costuul|Flanders|Banan
+Quem usa capacete e não tem um braço?|Al|Otto|Heinkel|Todd`]},
+fma:{n:'Fullmetal Alchemist',d:[
+`Quem é o Alquimista de Aço?|Edward Elric|Alphonse|Roy Mustang|Scar
+Qual irmão tem a alma presa em uma armadura?|Alphonse|Edward|Maes|Ling
+Qual é a lei básica da alquimia na série?|Troca Equivalente|Lei do mais forte|Lei dos três|Magia livre
+Quem os irmãos tentaram trazer de volta?|A mãe|O pai|Uma irmã|A avó
+Qual é o coronel que domina o fogo?|Roy Mustang|Hughes|Armstrong|Kimblee
+Quem é a mecânica amiga dos irmãos?|Winry|Riza|Izumi|Mei
+Que pedra os irmãos procuram?|Pedra Filosofal|Pedra da Lua|Pedra Negra|Cristal Azul
+Como são chamados os membros mecânicos?|Automail|Cyberlimb|Gearbody|Ferrofoil
+O que o Edward odeia que digam sobre ele?|Que é baixinho|Que é alto|Que é lento|Que é loiro
+Como se chamam os vilões com nomes de pecados?|Homúnculos|Quimeras|Espectros|Titãs`,
+`Qual é o país onde se passa a história?|Amestris|Xing|Drachma|Creta
+Quem é a mestra de alquimia dos irmãos?|Izumi Curtis|Riza|Olivier|Pinako
+Quem é a fiel tenente atiradora de Mustang?|Riza Hawkeye|Maria Ross|Olivier|Sheska
+Qual é o líder militar que é o homúnculo Wrath?|King Bradley|Raven|Grumman|Hakuro
+Qual homem com cicatriz caça alquimistas do Estado?|Scar|Kimblee|Greed|Barry
+Qual alquimista usou a filha numa quimera?|Shou Tucker|Marcoh|Knox|Comanche
+Qual oficial vivia mostrando fotos da filha?|Maes Hughes|Havoc|Breda|Falman
+Qual homúnculo pode mudar de forma?|Envy|Lust|Gluttony|Sloth
+Qual príncipe de Xing busca a imortalidade?|Ling Yao|Fu|Alan|Zampano
+Qual é o nome do pai dos irmãos?|Van Hohenheim|Trisha|Dante|Cornello`,
+`Qual homúnculo é o primeiro, em forma de sombra?|Pride|Envy|Sloth|Greed
+Qual povo foi massacrado numa guerra em Amestris?|Ishval|Xerxes|Liore|Xing
+De qual antiga nação veio Hohenheim?|Xerxes|Drachma|Aerugo|Creta
+O que Edward perde primeiro na transmutação humana?|A perna esquerda|O braço direito|Um olho|A voz
+Qual general comanda a fortaleza de Briggs?|Olivier Armstrong|Grumman|Basque Grand|Raven
+Qual alquimista ama explosões?|Kimblee|Kimberly Tucker|Isaac|Gran
+Que menina de Xing pratica alkahestria?|Mei Chang|Lan Fan|Elicia|Rosé
+Qual é o nome do pequeno panda de Mei?|Xiao-Mei|Den|Black Hayate|Pipi
+Qual é o nome do cachorro de Riza?|Black Hayate|Den|Alexander|Jerso
+Qual é o falso profeta da cidade de Liore?|Cornello|Yoki|Basque|Hakuro`]},
+drs:{n:'Dr. Stone',d:[
+`Quem é o gênio da ciência em Dr. Stone?|Senku|Taiju|Tsukasa|Chrome
+O que aconteceu com a humanidade?|Virou pedra|Foi para Marte|Encolheu|Ficou invisível
+Quantos anos Senku ficou petrificado, aproximadamente?|3.700|100|500|10.000
+Qual é a frase famosa de Senku sobre algo empolgante?|Dez bilhões por cento|Cem por cento|Mil vezes|Sem erro
+Quem é o amigo forte e leal de Senku?|Taiju|Gen|Ukyo|Magma
+Quem é o rival que quer um mundo só de jovens?|Tsukasa|Hyoga|Ryusui|Stanley
+Qual loira guerreira se torna guarda de Senku?|Kohaku|Ruri|Yuzuriha|Suika
+Qual menina usa uma casca de melancia na cabeça?|Suika|Ruri|Minami|Nikki
+Qual é o jovem da vila que ama ciência?|Chrome|Kinro|Ginro|Magma
+Qual mentalista esperto se alia a Senku?|Gen|Ukyo|Yo|Nikki`,
+`Como se chama o país que Senku funda?|Reino da Ciência|Reino do Ferro|Império Stone|Vila Nova
+Qual é o nome da vila primitiva?|Vila Ishigami|Vila Senku|Vila Konoha|Vila Stone
+Quem é o pai adotivo de Senku, astronauta?|Byakuya|Kohaku|Kaseki|Yuichiro
+Qual remédio Senku cria para curar Ruri?|Sulfa|Aspirina|Insulina|Vacina
+Que líquido é usado para reviver as pessoas?|Ácido nítrico com álcool|Água com sal|Óleo quente|Vinagre
+Qual velho artesão constrói as invenções?|Kaseki|Byakuya|Soyuz|Jasper
+Qual navegador rico vive dizendo que quer tudo?|Ryusui|Francois|Ukyo|Xeno
+Qual usuário de lança é um vilão elegante?|Hyoga|Homura|Ukyo|Mozu
+Quem é a costureira amiga de Taiju?|Yuzuriha|Minami|Ruri|Amaryllis
+Qual aparelho Senku cria para falar à distância?|Celular|Rádio de pilha|Telégrafo|Interfone`,
+`Qual cientista americano é rival de Senku?|Xeno|Stanley|Luna|Brody
+Qual atirador de elite serve a Xeno?|Stanley Snyder|Ukyo|Carlos|Max
+Qual é o nome do navio construído pelo Reino da Ciência?|Perseus|Argo|Apollo|Soyuz
+Qual ilha guarda o segredo da petrificação?|Ilha do Tesouro|Ilha de Páscoa|Ilha Grande|Ilha da Lua
+Qual vilão controla a arma petrificante na ilha?|Ibara|Mozu|Kirisame|Oarashi
+Qual ex-arqueiro tem audição incrível?|Ukyo|Gen|Yo|Kinro
+Qual cantora ídolo teve a voz usada num disco antigo?|Lillian Weinberg|Minami|Nikki|Amaryllis
+Qual personagem tem o nome de uma nave russa?|Soyuz|Jasper|Kaseki|Matsukaze
+Onde fica a origem do sinal misterioso buscado no fim?|Na Lua|Em Marte|No fundo do mar|No Polo Sul
+Como Senku não perdeu a noção do tempo petrificado?|Contando os segundos|Usando um relógio|Marcando a pedra|Olhando as marés`]},
+aot:{n:'Attack on Titan',d:[
+`Quem é o protagonista de Attack on Titan?|Eren|Armin|Levi|Reiner
+Do que as muralhas protegem a humanidade?|Titãs|Zumbis|Dragões|Robôs
+Quem é a amiga de Eren que vive de cachecol?|Mikasa|Annie|Sasha|Historia
+Qual é o amigo estrategista de Eren?|Armin|Jean|Connie|Marco
+Quem é o soldado mais forte da humanidade?|Levi|Erwin|Hange|Mike
+Onde se corta um Titã para matá-lo?|Na nuca|No coração|No pé|Na testa
+Qual garota ama batatas e comida?|Sasha|Krista|Annie|Ymir
+Qual é o muro mais externo?|Maria|Rose|Sina|Paradis
+Como se chama o equipamento de voo com cabos?|DMT (manobra 3D)|Jetpack|Planador|Asa-delta
+Eren consegue se transformar em quê?|Titã|Dragão|Lobo|Gigante de gelo`,
+`Quem é o comandante loiro da Tropa de Exploração?|Erwin|Pixis|Zackly|Keith
+Quem é o Titã Encouraçado?|Reiner|Bertholdt|Porco|Galliard
+Quem é o Titã Colossal no começo?|Bertholdt|Reiner|Zeke|Eren
+Quem é a Titã Fêmea?|Annie|Pieck|Ymir|Frieda
+Qual é o nome do pai de Eren?|Grisha|Hannes|Kruger|Keith
+Onde estava o segredo que Eren precisava descobrir?|No porão de casa|No castelo|Na floresta|Na torre
+Qual é o nome verdadeiro de Krista?|Historia Reiss|Frieda|Ymir|Dina
+Quem é o Titã Bestial?|Zeke|Xaver|Falco|Magath
+Qual é o nome da ilha onde ficam as muralhas?|Paradis|Marley|Hizuru|Eldia
+Qual cientista é apaixonada por Titãs?|Hange|Moblit|Nanaba|Petra`,
+`Como se chamava a primeira pessoa a virar Titã?|Ymir Fritz|Frieda Reiss|Historia|Dina Fritz
+Qual Titã tem o poder de controlar os outros?|Titã Fundador|Titã de Ataque|Titã Martelo|Titã Mandíbula
+Quantos são os Titãs originais (os Nove)?|9|7|8|12
+Qual família possuía o Titã Martelo de Guerra?|Tybur|Reiss|Fritz|Braun
+Como se chama o plano de Eren no final?|O Estrondo|O Despertar|A Marcha Final|O Julgamento
+Qual é o sobrenome de Levi e Mikasa?|Ackerman|Yeager|Arlert|Springer
+Quem mata Sasha?|Gabi|Falco|Pieck|Yelena
+Quem era o Titã Carroça (Cart)?|Pieck|Annie|Porco|Ymir
+Qual é o nome do amigo de infância bêbado que era soldado?|Hannes|Keith|Nile|Moses
+Qual foi o primeiro distrito atacado na história?|Shiganshina|Trost|Stohess|Karanes`]}
+};
+/* extras que só entram na mistura */
+const QB_EXTRA=`Qual é o nome da raposa de nove caudas dentro do Naruto?|Kurama|Shukaku|Gyuki|Matatabi
+Em Dragon Ball, como se chama a transformação de cabelo dourado?|Super Saiyajin|Mega Evolução|Gear Second|Bankai`;
+
+/* JoJo por parte: [fácil, normal, difícil]. Na parte 7, linhas com * já apareceram no anime */
+const QB_JOJO=[
+[`Quem é o protagonista da Parte 1?|Jonathan Joestar|Joseph Joestar|Jotaro Kujo|Dio Brando
+Quem é o vilão da Parte 1?|Dio Brando|Kars|Speedwagon|Wang Chan
+Que objeto transforma Dio em vampiro?|Máscara de Pedra|Flecha|Anel|Espelho
+Qual técnica de respiração Jonathan aprende?|Hamon|Stand|Spin|Nen
+Quem ensina Hamon a Jonathan?|Zeppeli|Straizo|Tonpetty|Dire`,
+`Como se chama o cachorro de Jonathan?|Danny|Iggy|Arnold|Rex
+Com quem Jonathan se casa?|Erina|Lisa Lisa|Suzi Q|Holly
+Quem era um bandido que virou fiel amigo de Jonathan?|Speedwagon|Poco|Dire|Bruford
+Qual cavaleiro zumbi luta usando o próprio cabelo?|Bruford|Tarkus|Jack|Doobie
+Qual é o nome completo do barão que ensina Hamon?|Will A. Zeppeli|Caesar Zeppeli|Mario Zeppeli|Gyro Zeppeli`,
+`Qual é o nome do pai adotivo de Dio?|George Joestar|Dario Brando|William Joestar|Robert Speedwagon
+Qual golpe de Hamon leva o nome "Overdrive" da cor do sol?|Sunlight Yellow|Scarlet|Metal Silver|Turquoise Blue
+Como se chama o cavaleiro gigante parceiro de Bruford?|Tarkus|Adams|Page|Jones
+Qual era o nome do pai verdadeiro de Dio?|Dario|Diego|George|Wang
+Qual cavaleiro entrega a Jonathan a espada Luck & Pluck?|Bruford|Tarkus|Dire|Straizo`],
+[`Quem é o protagonista da Parte 2?|Joseph Joestar|Jonathan|Caesar|Jotaro
+Qual é o principal vilão da Parte 2?|Kars|Dio|Wamuu|Santana
+Como são chamados os seres antigos da Parte 2?|Homens do Pilar|Vampiros Reais|Titãs|Usuários de Stand
+Quem é a mestra de Hamon de Joseph?|Lisa Lisa|Erina|Suzi Q|Holly
+Quem é o parceiro italiano de Joseph?|Caesar Zeppeli|Speedwagon|Smokey|Stroheim`,
+`Com que arma Caesar luta usando Hamon?|Bolhas|Correntes|Cartas|Flechas
+Qual Homem do Pilar luta com o vento?|Wamuu|Esidisi|Santana|Kars
+Qual oficial alemão vira ciborgue?|Stroheim|Mark|Donovan|Messina
+Que joia Kars procura?|Pedra Vermelha de Aja|Pedra Azul|Diamante Hope|Olho de Rubi
+Onde Kars vai parar no final?|No espaço|No mar|No vulcão preso|Num caixão`,
+`Qual Homem do Pilar usa sangue fervente?|Esidisi|Wamuu|Santana|Kars
+Quem Joseph descobre ser Lisa Lisa?|Sua mãe|Sua tia|Sua avó|Sua irmã
+Qual é o nome verdadeiro de Lisa Lisa?|Elizabeth Joestar|Erina Joestar|Holly Joestar|Suzi Quatro
+Com quem Joseph se casa?|Suzi Q|Lisa Lisa|Erina|Tomoko
+Qual arma improvisada Joseph usa, feita de bolas e corda?|Clackers|Ioiô|Estilingue|Nunchaku`],
+[`Quem é o protagonista da Parte 3?|Jotaro Kujo|Joseph|Josuke|Kakyoin
+Qual é o Stand de Jotaro?|Star Platinum|The World|Crazy Diamond|Silver Chariot
+Qual é o Stand de Dio?|The World|Star Platinum|King Crimson|Cream
+Para qual país o grupo viaja para achar Dio?|Egito|Itália|Japão|Índia
+Qual é a onomatopeia dos socos de Jotaro?|Ora Ora|Muda Muda|Dora Dora|Ari Ari`,
+`Qual é o Stand de Kakyoin?|Hierophant Green|Magician's Red|Silver Chariot|Hermit Purple
+Qual é o Stand de Polnareff?|Silver Chariot|The Fool|Hanged Man|Emperor
+Qual é o Stand de Avdol?|Magician's Red|The Sun|Strength|Justice
+Qual cachorro usa o Stand The Fool?|Iggy|Danny|Arnold|Pet Shop
+Qual é o Stand de Joseph?|Hermit Purple|The Fool|Tower of Gray|Wheel of Fortune`,
+`Qual falcão guarda a mansão de Dio?|Pet Shop|Iggy|Horus Ra|Anubis
+Qual Stand vive em uma espada?|Anubis|Khnum|Geb|Atum
+Qual usuário de Stand faz apostas valendo a alma?|Daniel J. D'Arby|Hol Horse|Oingo|N'Doul
+Qual é o Stand que devora tudo para o vazio, de Vanilla Ice?|Cream|The Lock|Sethan|Bastet
+Qual usuário de Stand cego controla água no deserto?|N'Doul|Mariah|Alessi|Kenny G`],
+[`Quem é o protagonista da Parte 4?|Josuke Higashikata|Jotaro|Okuyasu|Koichi
+Qual é o Stand de Josuke?|Crazy Diamond|Star Platinum|The Hand|Echoes
+Em que cidade se passa a Parte 4?|Morioh|Cairo|Nápoles|Tóquio
+Qual é o vilão principal da Parte 4?|Yoshikage Kira|Dio|Diavolo|Pucci
+O que irrita muito o Josuke?|Zombarem do cabelo|Chamarem de baixo|Tocarem seu carro|Falarem da comida`,
+`Qual é o Stand de Kira?|Killer Queen|King Crimson|The Grateful Dead|White Snake
+Qual mangaká excêntrico tem o Stand Heaven's Door?|Rohan Kishibe|Koichi|Tamami|Yuya
+Qual é o Stand de Okuyasu?|The Hand|The Lock|Surface|Ratt
+Qual é o Stand de Koichi?|Echoes|Love Deluxe|Cinderella|Pearl Jam
+Qual chef tem um Stand que cura com comida?|Tonio Trussardi|Aya Tsuji|Shigechi|Mikitaka`,
+`Qual é o Stand de Yukako, que controla cabelo?|Love Deluxe|Surface|Enigma|Achtung Baby
+Qual é o nome do Stand em forma de moedas de Shigechi?|Harvest|Bad Company|Ratt|Super Fly
+Qual é a terceira habilidade de Killer Queen, que volta o tempo?|Bites the Dust|Sheer Heart Attack|Stray Cat|Made in Heaven
+Qual Stand tem um exército de soldadinhos?|Bad Company|Harvest|Red Hot Chili Pepper|Boy II Man
+Como se chama o salão onde Kira muda de rosto?|Cinderella|Rapunzel|Branca de Neve|Aurora`],
+[`Quem é o protagonista da Parte 5?|Giorno Giovanna|Bucciarati|Mista|Narancia
+Qual é o sonho de Giorno?|Virar chefe da máfia|Ser pintor|Ser piloto|Virar médico
+Qual é o Stand de Giorno?|Gold Experience|Sticky Fingers|Aerosmith|Purple Haze
+Em que país se passa a Parte 5?|Itália|França|Espanha|Estados Unidos
+Qual é o Stand de Bucciarati, que cria zíperes?|Sticky Fingers|Moody Blues|Sex Pistols|Spice Girl`,
+`Quem é o chefe misterioso da máfia Passione?|Diavolo|Polpo|Pericolo|Risotto
+Qual é o Stand de Diavolo?|King Crimson|Killer Queen|The World|Metallica
+Qual número Mista odeia?|4|7|13|9
+Qual é o Stand de Narancia, um aviãozinho?|Aerosmith|Little Feet|Beach Boy|Man in the Mirror
+Qual é o Stand de Abbacchio, que repete o passado?|Moody Blues|Purple Haze|Soft Machine|Kraft Work`,
+`Qual é o nome do Stand evoluído de Giorno?|Gold Experience Requiem|Silver Requiem|Made in Heaven|Act 4
+Quem é a filha do chefe que o grupo protege?|Trish Una|Giorgia|Sheila|Donatella
+Qual é a segunda personalidade do chefe?|Doppio|Cioccolata|Secco|Carne
+Qual é o Stand de Fugo?|Purple Haze|White Album|Green Day|Oasis
+Qual líder dos assassinos tem o Stand Metallica?|Risotto Nero|Prosciutto|Ghiaccio|Melone`],
+[`Quem é a protagonista da Parte 6?|Jolyne Cujoh|Trish|Lucy|Yasuho
+Qual é o Stand de Jolyne?|Stone Free|Smooth Operators|Kiss|Manhattan Transfer
+Quem é o pai de Jolyne?|Jotaro|Josuke|Giorno|Joseph
+Onde Jolyne está presa no começo?|Penitenciária Green Dolphin|Alcatraz|Arkham|Impel Down
+Qual é o vilão principal da Parte 6?|Enrico Pucci|Dio|Kira|Valentine`,
+`Qual é o Stand do Padre Pucci no começo?|Whitesnake|Weather Report|Planet Waves|Sky High
+Qual amiga de Jolyne tem o Stand Kiss?|Ermes|F.F.|Gwess|Miraschon
+Qual é o Stand final de Pucci?|Made in Heaven|Requiem|The World Over Heaven|Tusk
+Qual menino com um taco é fã de beisebol e ajuda Jolyne?|Emporio|Anasui|Romeo|McQueen
+Qual homem misterioso controla o clima?|Weather Report|Anasui|Rikiel|Kenzou`,
+`Qual é o Stand de Anasui?|Diver Down|Limp Bizkit|Survivor|Bohemian Rhapsody
+Qual aliada é feita de plâncton?|Foo Fighters|Gwess|Ermes|Miu Miu
+O que Pucci busca fazendo o universo acelerar?|Chegar ao "céu" de Dio|Virar imortal|Destruir Stands|Reviver Jonathan
+Qual era o nome do irmão de Pucci?|Weather Report|Anasui|Ungalo|Versace
+Qual é o Stand do próprio Emporio para usar numa sala escondida?|Burning Down the House|Under World|Jumpin' Jack Flash|Dragon's Dream`],
+[`*Quem é o protagonista da Parte 7?|Johnny Joestar|Gyro|Diego|Josuke
+*Qual é o nome da corrida da Parte 7?|Steel Ball Run|Grand Prix|Silver Rush|Golden Derby
+*Que arma Gyro usa?|Bolas de aço|Revólver|Chicote|Facas
+*Onde a corrida começa?|San Diego|Nova York|Chicago|Texas
+*Onde é a chegada da corrida?|Nova York|Boston|San Francisco|Miami
+Qual é o vilão principal da Parte 7?|Funny Valentine|Diego|Steve Steel|Blackmore`,
+`*Qual é a técnica de rotação de Gyro?|Spin|Hamon|Nen|Haki
+*O que aconteceu com Johnny antes da corrida?|Ficou paraplégico|Ficou cego|Perdeu um braço|Foi preso
+*Qual é o prêmio da corrida?|50 milhões de dólares|1 milhão|10 milhões|100 mil
+*Qual rival britânico é um gênio das corridas?|Diego Brando|Mountain Tim|Pocoloco|Sandman
+Qual é o cargo de Funny Valentine?|Presidente dos EUA|Governador|General|Banqueiro
+Qual é o Stand de Johnny?|Tusk|Ball Breaker|D4C|Scary Monsters`,
+`*Qual é o nome do cavalo de Gyro?|Valkyrie|Slow Dancer|Silver Bullet|Ghost Rider
+*Qual é o nome do cavalo de Johnny?|Slow Dancer|Valkyrie|El Condor|Hey Ya
+*Quem organiza a corrida?|Steven Steel|Funny Valentine|Speedwagon|Mountain Tim
+*De qual reino Gyro vem?|Nápoles|Espanha|Inglaterra|Áustria
+Qual é o Stand de Valentine?|D4C|Civil War|Sugar Mountain|Boku no Rhythm
+O que os corredores disputam em segredo?|Partes de um corpo santo|Um mapa de ouro|A Máscara de Pedra|Petróleo`],
+[`Quem é o protagonista da Parte 8?|Josuke Higashikata|Johnny|Jodio|Joshu
+Qual é o Stand do protagonista da Parte 8?|Soft & Wet|Crazy Diamond|Paisley Park|Tusk
+Em que cidade se passa a Parte 8?|Morioh|Roma|Nova York|Osaka
+Quem encontra Josuke enterrado no começo?|Yasuho|Daiya|Hato|Lucy
+O que Josuke perdeu no começo da história?|A memória|A voz|Um braço|A visão`,
+`Qual família acolhe Josuke?|Higashikata|Joestar|Kujo|Kishibe
+Que fruta misteriosa pode curar fazendo troca?|Rokakaka|Gomu Gomu|Maçã dourada|Lichia
+Qual é o Stand de Yasuho?|Paisley Park|Born This Way|Speed King|Nut King Call
+Como são chamadas as fendas na terra de Morioh?|Olhos do Muro|Bocas do Diabo|Falhas de Dio|Dentes de Pedra
+O que os Humanos de Pedra são na história?|Inimigos ligados à Rokakaka|Estátuas vivas de Dio|Monges do Hamon|Vampiros`,
+`Quem é o grande vilão final da Parte 8?|Toru|Jobin|Kaato|Damo
+Qual Stand traz "calamidade" a quem persegue o dono?|Wonder of U|D4C|Doobie Wah!|Blue Hawaii
+Josuke é a fusão de Josefumi Kujo e de quem?|Yoshikage Kira|Rohan|Jotaro|Tsurugi
+Qual é o nome do pai da família Higashikata?|Norisuke|Jobin|Tsurugi|Joshu
+Qual é o Stand de Joshu Higashikata?|Nut King Call|Speed King|King Nothing|Paper Moon King`],
+[`Quem é o protagonista da Parte 9?|Jodio Joestar|Johnny|Josuke|Giorno
+Onde se passa a Parte 9?|Havaí|Morioh|Itália|Egito
+Como se chama a Parte 9?|The JOJOLands|Stone Ocean|JoJolion|Golden Wind
+Qual é o objetivo de Jodio?|Ficar muito rico|Ser Hokage|Vencer uma corrida|Achar o pai
+Qual famoso mangaká reaparece na Parte 9?|Rohan Kishibe|Koichi|Kira|Araki`,
+`Qual é o Stand de Jodio?|November Rain|Smooth Operators|The Hustle|Soft & Wet
+Quem é a irmã mais velha de Jodio?|Dragona|Trish|Jolyne|Yasuho
+Que pedra especial o grupo obtém na trama?|Rocha de lava|Pedra de Aja|Diamante azul|Pedra da lua
+Qual colega de grupo se chama Paco?|Paco Laburantes|Paco Zeppeli|Paco Brando|Paco Kujo
+O que o grupo é enviado para roubar no começo?|Um diamante|Uma flecha|Um quadro|Um cavalo`,
+`Qual é o Stand de Dragona?|Smooth Operators|November Rain|The Hustle|Bigmouth Strikes
+Qual é o Stand de Paco?|The Hustle|Smooth Operators|The Matte Kudasai|Hey Ya
+Qual é o sobrenome do aliado Usagi?|Alohaoe|Higashikata|Zeppeli|Una
+Qual era a profissão da chefe Meryl Mei no colégio?|Diretora|Zeladora|Bibliotecária|Enfermeira`]
+];
+
 /* ===== QUIZ DA RESENHA · motor + desenho ===== */
 Games.quiz=(function(){
 const MAXP=8,ASK_T=15,INTRO_T=2.5,REVEAL_T=4.5,FINAL_T=12;
 const OPT_COL=['#e0364a','#2f6fe0','#1fa863','#d98a00'];
 const OPT_L=['A','B','C','D'];
-const CATS={g:'Games',a:'Anime e filmes',c:'Conhecimentos gerais',b:'Brasil'};
-const THEMES={mix:null,g:['g'],a:['a'],c:['c'],b:['b']};
-/* [categoria, pergunta, resposta certa, errada, errada, errada] — fácil de ampliar */
-const BANK=[
-['g','Qual empresa criou o Mario?','Nintendo','Sega','Sony','Atari'],
-['g','Quem é o protagonista da série The Legend of Zelda?','Link','Zelda','Ganon','Epona'],
-['g','No Minecraft, qual material é preciso para montar um portal para o Nether?','Obsidiana','Diamante','Ferro','Bedrock'],
-['g','Em qual jogo você salta de um Ônibus de Batalha?','Fortnite','PUBG','Free Fire','Apex Legends'],
-['g','Qual Pokémon é o número 25 da Pokédex?','Pikachu','Charmander','Bulbasaur','Eevee'],
-['g','De que cor é o Sonic?','Azul','Vermelho','Verde','Amarelo'],
-['g','No Among Us, como se chamam os traidores?','Impostores','Tripulantes','Fantasmas','Espiões'],
-['g','Qual console a Sony lançou em 1994?','PlayStation','Mega Drive','Nintendo 64','Dreamcast'],
-['g','Quantos fantasmas principais perseguem o Pac-Man?','4','3','5','6'],
-['g','No Mario Kart, qual item com asas ataca quem está em primeiro?','Casco Azul','Casco Verde','Banana','Cogumelo'],
-['g','Quem o Mario costuma resgatar nos jogos?','Princesa Peach','Princesa Zelda','Samus','Lara Croft'],
-['g','No Minecraft, qual criatura explode quando chega perto de você?','Creeper','Zumbi','Esqueleto','Enderman'],
-['g','Kratos é o protagonista de qual jogo?','God of War','Devil May Cry','Dark Souls','Assassin\'s Creed'],
-['g','Como são chamadas as peças do Tetris?','Tetraminós','Pentaminós','Dominós','Polígonos'],
-['g','Qual é a moeda virtual do Roblox?','Robux','V-Bucks','Minecoins','Gold'],
-['g','Qual é o nome do irmão do Mario?','Luigi','Wario','Toad','Yoshi'],
-['a','Qual é o sonho do Luffy em One Piece?','Ser o Rei dos Piratas','Ser Hokage','Ser Mestre Pokémon','Achar as Esferas do Dragão'],
-['a','Qual é o nome da raposa de nove caudas dentro do Naruto?','Kurama','Shukaku','Gyuki','Matatabi'],
-['a','Em Dragon Ball, como se chama a transformação de cabelo dourado?','Super Saiyajin','Mega Evolução','Gear Second','Bankai'],
-['a','Qual filme mostra um robô que limpa a Terra?','WALL-E','Robôs','Big Hero 6','Tron'],
-['a','Que animal é o Simba em O Rei Leão?','Leão','Tigre','Hiena','Leopardo'],
-['a','Qual bruxo tem óculos redondos e uma cicatriz na testa?','Harry Potter','Percy Jackson','Merlin','Gandalf'],
-['a','Em Toy Story, qual é o nome do cowboy?','Woody','Buzz','Rex','Slinky'],
-['a','Em Frozen, como se chama o boneco de neve?','Olaf','Sven','Kristoff','Hans'],
-['a','Quem é o protagonista de Jujutsu Kaisen?','Yuji Itadori','Satoru Gojo','Megumi','Nobara'],
-['a','Em Attack on Titan, qual é o muro mais externo?','Maria','Rose','Sina','Paradis'],
-['a','Em Demon Slayer, como se chama a irmã do Tanjiro?','Nezuko','Mitsuri','Shinobu','Kanao'],
-['a','Qual filme tem o pirata Jack Sparrow?','Piratas do Caribe','Náufrago','Hook','A Ilha do Tesouro'],
-['a','Como se chama o martelo do Thor?','Mjölnir','Stormbreaker','Gungnir','Excalibur'],
-['a','Qual é o nome de solteiro do Homem-Aranha clássico?','Peter Parker','Bruce Wayne','Clark Kent','Tony Stark'],
-['c','Quantos planetas tem o Sistema Solar?','8','9','7','10'],
-['c','Qual é o maior oceano do mundo?','Pacífico','Atlântico','Índico','Ártico'],
-['c','Quantos lados tem um hexágono?','6','5','7','8'],
-['c','Qual é o animal terrestre mais rápido?','Guepardo','Leão','Cavalo','Avestruz'],
-['c','Quanto é 7 x 8?','56','54','48','64'],
-['c','Qual gás o corpo humano precisa respirar para viver?','Oxigênio','Hélio','Nitrogênio','Metano'],
-['c','Qual é o maior planeta do Sistema Solar?','Júpiter','Saturno','Netuno','Terra'],
-['c','Qual é a capital da França?','Paris','Lyon','Marselha','Nice'],
-['c','Qual é o maior animal do mundo?','Baleia-azul','Elefante','Tubarão-baleia','Girafa'],
-['c','Em que direção o Sol nasce?','Leste','Oeste','Norte','Sul'],
-['c','Quantas cores tem o arco-íris?','7','5','6','8'],
-['c','Qual metal é líquido na temperatura ambiente?','Mercúrio','Ferro','Alumínio','Cobre'],
-['c','Qual é o osso mais longo do corpo humano?','Fêmur','Tíbia','Úmero','Costela'],
-['c','Quantos jogadores de cada time ficam em campo no futebol?','11','10','12','9'],
-['c','Quem pintou a Mona Lisa?','Leonardo da Vinci','Michelangelo','Van Gogh','Picasso'],
-['c','Qual é a capital do Japão?','Tóquio','Quioto','Osaka','Seul'],
-['c','Qual é o menor número primo?','2','1','3','0'],
-['c','Qual instrumento tem teclas brancas e pretas?','Piano','Violão','Flauta','Bateria'],
-['b','Qual é a capital do Brasil?','Brasília','Rio de Janeiro','São Paulo','Salvador'],
-['b','Qual é o maior rio do Brasil?','Rio Amazonas','São Francisco','Paraná','Tocantins'],
-['b','Qual é a capital de Mato Grosso do Sul?','Campo Grande','Dourados','Corumbá','Cuiabá'],
-['b','Qual seleção tem mais títulos da Copa do Mundo masculina?','Brasil','Alemanha','Itália','Argentina'],
-['b','Qual é a moeda do Brasil?','Real','Peso','Dólar','Cruzeiro'],
-['b','Qual festa tem desfile de escolas de samba?','Carnaval','Festa Junina','Oktoberfest','Boi de Parintins'],
-['b','Qual é a maior planície alagável do mundo, que fica em parte em Mato Grosso do Sul?','Pantanal','Cerrado','Caatinga','Pampa'],
-['b','Qual prato típico leva feijão preto e carnes de porco?','Feijoada','Moqueca','Acarajé','Baião de dois'],
-['b','Qual é o maior estado do Brasil em área?','Amazonas','Pará','Mato Grosso','Minas Gerais'],
-['b','Quem escreveu Dom Casmurro?','Machado de Assis','José de Alencar','Clarice Lispector','Monteiro Lobato'],
-['b','No Sítio do Picapau Amarelo, qual é a boneca de pano falante?','Emília','Narizinho','Dona Benta','Cuca'],
-['b','Qual arte brasileira mistura luta, dança e música?','Capoeira','Judô','Karatê','Taekwondo'],
-['b','Em qual cidade fica o Cristo Redentor?','Rio de Janeiro','Salvador','Recife','Brasília'],
-['b','Qual é o maior país da América do Sul?','Brasil','Argentina','Peru','Colômbia'],
-['b','Qual é o ingrediente principal do brigadeiro?','Leite condensado','Leite em pó','Creme de leite','Manteiga'],
-['b','Quem é conhecido como o Rei do Futebol?','Pelé','Neymar','Garrincha','Ronaldo']
-];
+/* ---------- banco: monta as listas a partir de bank-*.js ---------- */
+const GEN_N={g:'Games',f:'Filmes',c:'Conhecimentos gerais',b:'Brasil'};
+const DIFF=['Fácil','Normal','Difícil'];
+function parse(txt,lb){
+  return txt.trim().split('\n').map(l=>{
+    const star=l[0]==='*',x=(star?l.slice(1):l).split('|');
+    return{q:x[0],a:x.slice(1,5),lb,star};
+  });
+}
+const GEN={};for(const k in GEN_N)GEN[k]=parse(QB_GEN[k],GEN_N[k]);
+const ANI={};for(const k in QB_ANIME)ANI[k]=QB_ANIME[k].d.map((t,d)=>parse(t,QB_ANIME[k].n+' · '+DIFF[d]));
+const JOJO=QB_JOJO.map((part,i)=>part.map((t,d)=>parse(t,'JoJo Parte '+(i+1)+' · '+DIFF[d])));
+const EXTRA=parse(QB_EXTRA,'Animes');
+const JPARTS={u2:'Até a Parte 2 (1 e 2)',an:'Só o que está em anime',all:'Tudo (até o mangá)',
+  p1:'Parte 1 · Phantom Blood',p2:'Parte 2 · Battle Tendency',p3:'Parte 3 · Stardust Crusaders',p4:'Parte 4 · Diamond is Unbreakable',
+  p5:'Parte 5 · Golden Wind',p6:'Parte 6 · Stone Ocean',p7:'Parte 7 · Steel Ball Run',p8:'Parte 8 · JoJolion',p9:'Parte 9 · The JOJOLands'};
+/* listas da dificuldade d para a escolha de parte do JoJo (uma por parte) */
+function jojoGroups(sel,d){
+  if(sel==='u2')return[JOJO[0][d],JOJO[1][d]];
+  if(sel==='all')return JOJO.map(p=>p[d]);
+  if(sel==='an')return JOJO.slice(0,6).map(p=>p[d]).concat([JOJO[6][d].filter(q=>q.star)]);
+  const i=+sel.slice(1)-1;return[JOJO[i][d]];
+}
+const uses=new Map(); /* evita repetir perguntas entre partidas */
+function fresh(list){return shuf(list.slice()).sort((a,b)=>(uses.get(a.q)||0)-(uses.get(b.q)||0));}
+function interleave(groups){
+  const gs=shuf(groups.map(fresh)),out=[];
+  for(let i=0;gs.some(g=>i<g.length);i++)for(const g of gs)if(i<g.length)out.push(g[i]);
+  return out;
+}
+const animeGroups=()=>Object.keys(ANI).map(k=>ANI[k][0].concat(ANI[k][1],ANI[k][2]))
+  .concat([[].concat(...JOJO.map(p=>[].concat(...p))),EXTRA]);
+/* ordem de preferência das perguntas para o tema escolhido */
+function poolFor(theme){
+  const x=String(theme).split(':');
+  if(GEN[theme])return fresh(GEN[theme]);
+  if(theme==='am')return interleave(animeGroups());
+  if(x[0]==='x'||x[0]==='j'){
+    const d=+x[2];
+    const order=d===0?[0,1,2]:d===2?[2,1,0]:[1,0,2]; /* completa com a dificuldade vizinha se faltar */
+    return[].concat(...order.map(n=>x[0]==='x'?fresh(ANI[x[1]][n]):interleave(jojoGroups(x[1],n))));
+  }
+  return interleave(Object.keys(GEN).map(k=>GEN[k]).concat([interleave(animeGroups())]));
+}
+/* árvore de telas do seletor de temas */
+function themeTree(){
+  const diffs=(name,id)=>({title:name,items:DIFF.map((d,i)=>({t:d,v:id+':'+i,l:name+' · '+d}))});
+  const animes=['op','jjk','mha','fri','kny','slf','hxh','rz','fma','drs','aot'].map(k=>{const n=QB_ANIME[k].n;return Object.assign({t:n},diffs(n,'x:'+k));});
+  const jojo={t:"JoJo's Bizarre Adventure",title:"JoJo's: escolha a parte",
+    items:Object.keys(JPARTS).map(k=>Object.assign({t:JPARTS[k]},diffs('JoJo '+(k[0]==='p'?'Parte '+k.slice(1):k==='u2'?'até a Parte 2':k==='an'?'(anime)':'(tudo)'),'j:'+k)))};
+  animes.splice(1,0,jojo);
+  return{v:'mix',top:'Mistura de Todos os Temas',l:'Todos os temas',items:[
+    {t:'Games',v:'g',l:'Games'},
+    {t:'Animes',v:'am',top:'Mistura de Animes',l:'Mistura de Animes',items:animes},
+    {t:'Filmes',v:'f',l:'Filmes'},
+    {t:'Conhecimentos gerais',v:'c',l:'Conhecimentos gerais'},
+    {t:'Brasil',v:'b',l:'Brasil'}]};
+}
 const ev=(G,e)=>{if(G.events.length<100)G.events.push(e);};
 function shuf(a){for(let i=a.length-1;i>0;i--){const j=(Math.random()*(i+1))|0;const t=a[i];a[i]=a[j];a[j]=t;}return a;}
 
@@ -1939,13 +3198,11 @@ function removePlayer(G,id){G.players=G.players.filter(p=>p.id!==id);}
 const active=G=>G.players.filter(p=>p.connected||p.bot);
 
 function buildQuestions(inst,G){
-  const th=THEMES[inst.opts.theme]||null;
-  let pool=BANK.filter(b=>!th||th.indexOf(b[0])>=0);
-  shuf(pool);
-  const n=Math.min(inst.opts.count,pool.length);
-  G.qs=pool.slice(0,n).map(b=>{
-    const opts=shuf([b[2],b[3],b[4],b[5]]);
-    return{cat:b[0],q:b[1],o:opts,ok:opts.indexOf(b[2])};
+  const picked=shuf(poolFor(inst.opts.theme).slice(0,inst.opts.count));
+  G.qs=picked.map(b=>{
+    uses.set(b.q,(uses.get(b.q)||0)+1);
+    const opts=shuf(b.a.slice());
+    return{cat:b.lb,q:b.q,o:opts,ok:opts.indexOf(b.a[0])};
   });
   G.total=G.qs.length;G.qi=-1;
 }
@@ -2050,7 +3307,7 @@ function drawPlayersStrip(c,G,y,showGain){
 function drawQuestion(c,G,reveal){
   const q=G.qs[G.qi];
   U.txt(c,'PERGUNTA '+(G.qi+1)+' / '+G.total,40,44,26,'#fff','left',true);
-  U.txt(c,CATS[q.cat],40,80,20,'#ffd23f','left',true);
+  U.txt(c,q.cat,40,80,20,'#ffd23f','left',true);
   // tempo
   const frac=G.phase==='ask'?clamp(G.timer/ASK_T,0,1):(reveal?0:1);
   c.fillStyle='rgba(255,255,255,.15)';U.rr(c,340,30,600,18,9);c.fill();
@@ -2084,7 +3341,7 @@ function drawAll(G,c,now,Q,code){
   }else if(ph==='intro'){
     const q=G.qs[G.qi];
     U.txt(c,'PERGUNTA '+(G.qi+1)+' DE '+G.total,W/2,250,70,'#ffd23f',null,true);
-    U.txt(c,CATS[q.cat],W/2,340,36,'#fff',null,true);
+    U.txt(c,q.cat,W/2,340,36,'#fff',null,true);
     drawPlayersStrip(c,G,590,true);
   }else if(ph==='ask'||ph==='reveal'){
     drawQuestion(c,G,ph==='reveal');
@@ -2123,13 +3380,13 @@ function ctrlState(G,p){
 
 return{
   id:'quiz',name:'Quiz da Resenha',icon:'🧠',
-  desc:'Perguntas de games, anime, conhecimentos gerais e Brasil. Responda no celular, mais rápido vale mais!',
+  desc:'Games, animes, filmes, conhecimentos gerais e Brasil. Responda no celular, mais rápido vale mais!',
   info:'1 a 8 jogadores',max:MAXP,
   hint:'A pergunta aparece na tela e as respostas A, B, C e D aparecem no celular. Acertar rápido dá até 1000 pontos e acertos seguidos dão bônus. Dá para mudar o tema e a quantidade de perguntas abaixo.',
   keys:'',
   layout:null,
   options:[
-    {key:'theme',label:'Tema',values:[{v:'mix',t:'Mistura'},{v:'g',t:'Games'},{v:'a',t:'Anime e filmes'},{v:'c',t:'Gerais'},{v:'b',t:'Brasil'}],def:'mix'},
+    {key:'theme',label:'Tema',picker:themeTree(),def:'mix'},
     {key:'count',label:'Perguntas',values:[{v:6,t:'6'},{v:10,t:'10'},{v:15,t:'15'}],def:10}],
   create(){
     const G=newGame();
@@ -3227,7 +4484,7 @@ function onHostMsg(c,m){
   }else if(m.t==='menu'){
     if(inst&&h===vipHuman())toHub();
   }else if(m.t==='opt'){
-    if(inst&&inst.phase()==='lobby'&&h===vipHuman())cycleOpt(String(m.k||''));
+    if(inst&&inst.phase()==='lobby'&&h===vipHuman())cycleOpt(String(m.k||''),m.v);
   }else if(m.t==='a'||m.t==='d'||m.t==='du'||m.t==='dc'){
     if(inst&&inst.act&&h.p)inst.act(h.p,m);
   }else if(m.t==='leave'){
@@ -3337,14 +4594,16 @@ function hostStart(){
 function optList(){
   const def=Games[gameId];if(!def||!def.options||!inst)return undefined;
   return def.options.map(o=>{
-    const cur=inst.opts?inst.opts[o.key]:o.def;const v=o.values.find(x=>x.v===cur)||o.values[0];
+    const cur=inst.opts?inst.opts[o.key]:o.def;
+    if(o.picker)return{k:o.key,l:o.label+': '+(pickerLabel(o.picker,cur)||''),pick:1,v:cur};const v=o.values.find(x=>x.v===cur)||o.values[0];
     return{k:o.key,l:o.label+': '+v.t};
   });
 }
-function cycleOpt(k){
+function cycleOpt(k,v){
   const def=Games[gameId];if(!def||!def.options||!inst)return;
   const o=def.options.find(x=>x.key===k);if(!o)return;
   if(!inst.opts)inst.opts={};
+  if(o.picker){if(typeof v==='string'&&pickerLabel(o.picker,v)){inst.opts[k]=v;renderLobby();}return;}
   let i=o.values.findIndex(x=>x.v===inst.opts[k]);i=(i+1)%o.values.length;
   inst.opts[k]=o.values[i].v;renderLobby();
 }
@@ -3356,6 +4615,7 @@ function applyView(){
   $('#lobby').hidden=!lob;
   document.body.classList.toggle('inGame',inG&&!lob);
   document.body.classList.toggle('v-game',inG);
+  if(!inG||!lob)closePicker();
   const lay=inG&&Games[gameId].layout;
   $('#localPad').hidden=!(localP&&inG&&!lob&&COARSE&&lay);
   $('#localUI').hidden=!(localP&&inG&&!lob&&COARSE&&!lay);
@@ -3399,7 +4659,7 @@ function renderLobby(){
   const ob=$('#lbOpts');ob.textContent='';
   const ol=optList()||[];
   ob.hidden=!ol.length;
-  ol.forEach(o=>{const b=document.createElement('button');b.className='ghost';b.textContent='⚙ '+o.l;b.onclick=()=>cycleOpt(o.k);ob.appendChild(b);});
+  ol.forEach(o=>{const b=document.createElement('button');b.className='ghost';b.textContent='⚙ '+o.l;b.onclick=()=>o.pick?openPicker(def.options.find(d=>d.key===o.k).picker,o.v,v=>cycleOpt(o.k,v)):cycleOpt(o.k);ob.appendChild(b);});
   $('#btnBot').disabled=G.players.length>=inst.max;
   $('#btnStart').textContent=inst.count()<2?'▶ INICIAR (com bot)':'▶ INICIAR';
 }
@@ -3573,6 +4833,58 @@ let askCb=null;
 function askYes(msg,cb){$('#askMsg').textContent=msg;$('#askModal').hidden=false;askCb=cb;}
 $('#askYes').onclick=()=>{$('#askModal').hidden=true;const f=askCb;askCb=null;if(f)f();};
 $('#askNo').onclick=()=>{$('#askModal').hidden=true;askCb=null;};
+
+/* ---------- seletor em telas (temas): grade com rolagem e botão Voltar ---------- */
+function pickerLabel(n,v){
+  if(n.v===v)return n.l;
+  for(const c of n.items||[]){const r=pickerLabel(c,v);if(r)return r;}
+  return '';
+}
+let pkStack=[],pkCur='',pkDone=null;
+function openPicker(tree,cur,onPick){
+  pkStack=[tree];pkCur=cur;pkDone=onPick;
+  $('#picker').hidden=false;renderPicker();
+}
+function closePicker(){$('#picker').hidden=true;pkDone=null;pkStack=[];}
+function pickValue(v){const f=pkDone;closePicker();if(f)f(v);}
+function renderPicker(){
+  const n=pkStack[pkStack.length-1];if(!n)return;
+  const top=$('#pkTop');
+  top.textContent=n.top||n.title||'';
+  top.className=n.top?'pkTop act'+(n.v===pkCur?' on':''):'pkTop';
+  const g=$('#pkGrid');g.textContent='';
+  (n.items||[]).forEach(c=>{
+    const b=document.createElement('button');
+    b.className='pkItem'+(pickerLabel(c,pkCur)?' on':'');b.textContent=c.t;
+    b.onclick=()=>{if(c.items){pkStack.push(c);renderPicker();}else pickValue(c.v);};
+    g.appendChild(b);
+  });
+  $('#pkScroll').scrollTop=0;
+  pkBar();setTimeout(pkBar,60);
+}
+function pkBar(){
+  const s=$('#pkScroll'),bar=$('#pkBar'),th=$('#pkThumb');
+  const total=s.scrollHeight||0,view=s.clientHeight||0,h=bar.clientHeight||0;
+  bar.style.visibility=total>view+2?'visible':'hidden';
+  if(total<=view)return;
+  const size=Math.max(48,h*view/total);
+  th.style.height=size+'px';th.style.top=(h-size)*s.scrollTop/(total-view)+'px';
+}
+$('#pkBack').onclick=()=>{if(pkStack.length>1){pkStack.pop();renderPicker();}else closePicker();};
+$('#pkTop').onclick=()=>{const n=pkStack[pkStack.length-1];if(n&&n.top)pickValue(n.v);};
+$('#pkScroll').addEventListener('scroll',pkBar);
+(function(){
+  const bar=$('#pkBar');let drag=false;
+  const move=e=>{
+    const s=$('#pkScroll'),r=bar.getBoundingClientRect(),size=$('#pkThumb').offsetHeight;
+    const f=clamp((e.clientY-r.top-size/2)/Math.max(1,r.height-size),0,1);
+    s.scrollTop=f*(s.scrollHeight-s.clientHeight);
+  };
+  bar.addEventListener('pointerdown',e=>{drag=true;e.preventDefault();try{bar.setPointerCapture(e.pointerId);}catch(_){}move(e);});
+  bar.addEventListener('pointermove',e=>{if(drag)move(e);});
+  bar.addEventListener('pointerup',()=>{drag=false;});bar.addEventListener('pointercancel',()=>{drag=false;});
+  if(window.addEventListener)window.addEventListener('resize',()=>{if(pkDone)pkBar();});
+})();
 
 /* ---------- interface personalizada do controle (respostas, texto, desenho, toque) ---------- */
 const BRUSH=[5,12,26];
@@ -3846,13 +5158,18 @@ function cUpdate(s){
   if(Ctrl.pad&&s.cd)Ctrl.pad.setCool(s.cd);
 }
 function cOpts(list){
+  if(!list)closePicker();
   const sig=list?JSON.stringify(list):'';
   if(sig===Ctrl.optSig)return;
   Ctrl.optSig=sig;
   const box=$('#cOpts');box.textContent='';box.hidden=!list||!list.length;
   (list||[]).forEach(o=>{
     const b=document.createElement('button');b.className='ghost';b.textContent='⚙ '+o.l;
-    b.onclick=()=>sendAct({t:'opt',k:o.k});box.appendChild(b);
+    b.onclick=()=>{
+      if(!o.pick){sendAct({t:'opt',k:o.k});return;}
+      const d=Games[Ctrl.game].options.find(x=>x.key===o.k);
+      openPicker(d.picker,o.v,v=>sendAct({t:'opt',k:o.k,v}));
+    };box.appendChild(b);
   });
 }
 function ctrlSend(){
@@ -3879,7 +5196,7 @@ function doLeave(){
   try{if(Ctrl.conn&&Ctrl.conn.open)Ctrl.conn.send({t:'leave'});}catch(e){}
   setTimeout(cleanupCtrl,200);
   if(Ctrl.pad){Ctrl.pad.destroy();Ctrl.pad=null;}
-  Ctrl.ui=null;$('#cUI').textContent='';Ctrl.optSig='';
+  Ctrl.ui=null;$('#cUI').textContent='';Ctrl.optSig='';closePicker();
   $('#cPlay').hidden=true;$('#cJoin').hidden=false;$('#cGo').disabled=false;cStatus('');
 }
 $('#cGo').onclick=cGoClick;
