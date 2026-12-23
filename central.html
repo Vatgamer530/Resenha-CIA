@@ -147,6 +147,10 @@ details.bk summary{font-weight:700;cursor:pointer}
 .cuiTap{flex:1;border-radius:24px;font-size:clamp(28px,8vw,56px);font-weight:900;color:#fff;border:4px solid rgba(255,255,255,.5);box-shadow:0 8px 0 rgba(0,0,0,.4);text-shadow:0 3px 6px rgba(0,0,0,.5);touch-action:none}
 .cuiTap.down{transform:translateY(6px);box-shadow:0 2px 0 rgba(0,0,0,.4);filter:brightness(1.2)}
 .cuiTap.off{filter:grayscale(.7) brightness(.7)}
+.cuiPadWrap{flex:1;min-height:0;position:relative}
+.cuiPad{position:absolute;inset:0;border:4px solid;border-radius:20px;background:#1a2458;touch-action:none;overflow:hidden}
+.cuiPad.l{border-right:8px dashed #fff !important}.cuiPad.r{border-left:8px dashed #fff !important}
+.cuiDot{position:absolute;left:50%;top:50%;width:76px;height:76px;margin:-38px 0 0 -38px;border-radius:50%;border:6px solid rgba(255,255,255,.55);pointer-events:none}
 .cuiText{display:flex;gap:8px;align-items:center;margin-top:6px}
 .cuiText input{flex:1;font-size:22px}
 .cuiText .primary{flex:none;padding:12px 18px}
@@ -2459,6 +2463,269 @@ return{
     return inst;
   },
   _:{TRACKS,track,NS,RW,WALL}
+};
+})();
+
+/* ===== HÓQUEI DE MESA · 1 contra 1 ou em duplas ===== */
+Games.hockey=(function(){
+const X0=90,X1=1190,Y0=110,Y1=670,MX=(X0+X1)/2,MY=(Y0+Y1)/2;
+const PR=24,MR=44,GOAL=138,VPUCK=1350,VMAL=1700;
+const SIDE=['#ff4d5e','#3f8cff'],SNAME=['Vermelho','Azul'];
+const BOTS={1:{v:420,err:110,hit:.75},2:{v:620,err:65,hit:.9},3:{v:820,err:40,hit:1}};
+const ev=(G,e)=>{if(G.events.length<200)G.events.push(e);};
+
+function newGame(){
+  return{phase:'lobby',timer:0,t:0,players:[],events:[],nextId:1,score:[0,0],win:7,level:2,
+    puck:{x:MX,y:MY,vx:0,vy:0},trail:[],serve:0,idle:0,winner:-1,lastCount:4,flash:0,hitT:0,fxScale:1};
+}
+function addPlayer(G,o){
+  if(G.players.length>=4){
+    const b=!o.bot&&G.phase==='lobby'&&G.players.find(p=>p.bot);
+    if(!b)return null;
+    removePlayer(G,b.id);
+  }
+  const n=[0,0];G.players.forEach(p=>n[p.side]++);
+  const used=new Set(G.players.map(p=>p.color));
+  let color=(o.color!=null&&!used.has(o.color))?o.color:0;
+  if(used.has(color)||o.color==null){color=0;while(used.has(color))color++;}
+  const p={id:G.nextId++,name:String(o.name||'Jogador').slice(0,10),color,bot:!!o.bot,local:!!o.local,h:o.h||null,
+    connected:true,discT:0,ix:0,iy:0,press:0,held:0,side:n[1]<n[0]?1:0,goals:0,
+    x:MX,y:MY,vx:0,vy:0,tx:MX,ty:MY,think:0,off:0};
+  G.players.push(p);place(G);return p;
+}
+function removePlayer(G,id){G.players=G.players.filter(p=>p.id!==id);}
+/* área onde o batedor pode andar */
+function half(side){return side?{a:MX+MR,b:X1-MR}:{a:X0+MR,b:MX-MR};}
+function place(G){
+  for(let s=0;s<2;s++){
+    const team=G.players.filter(p=>p.side===s);
+    team.forEach((p,i)=>{
+      p.x=p.tx=s?X1-120-i*140:X0+120+i*140;
+      p.y=p.ty=team.length>1?MY+(i?120:-120):MY;p.vx=p.vy=0;
+    });
+  }
+}
+function serve(G,side){
+  const k=G.puck;k.x=side?MX+170:MX-170;k.y=MY;k.vx=k.vy=0;G.serve=side;G.idle=0;G.trail=[];
+}
+function faceOff(G,side){place(G);serve(G,side);G.phase='countdown';G.timer=2.4;G.lastCount=4;}
+function resetToLobby(G){
+  G.phase='lobby';G.winner=-1;G.score=[0,0];
+  G.players=G.players.filter(p=>p.connected||p.bot);
+  G.players.forEach(p=>{p.goals=0;});
+  place(G);serve(G,0);
+}
+
+function botThink(G,p,dt){
+  const L=BOTS[G.level]||BOTS[2],k=G.puck,dir=p.side?-1:1,h=half(p.side);
+  p.think-=dt;if(p.think<=0){p.think=.25+Math.random()*.25;p.off=(Math.random()-.5)*2*L.err;p.aim=(Math.random()-.5)*GOAL*3;p.dy=null;}
+  const mine=p.side?k.x>MX-30:k.x<MX+30,team=G.players.filter(q=>q.side===p.side),goalie=team.length>1&&team[0]===p;
+  const home=p.side?X1-90:X0+90;
+  if(mine&&!goalie&&Math.hypot(k.vx,k.vy)<L.v*1.9){
+    const gx=p.side?X0:X1,gy=MY+(p.aim||0),d=Math.hypot(gx-k.x,gy-k.y)||1,ux=(gx-k.x)/d,uy=(gy-k.y)/d;
+    const ahead=(p.x-k.x)*dir>-10;
+    if(ahead){p.tx=k.x-dir*(PR+MR+40);p.ty=k.y+(k.y>MY?-1:1)*(PR+MR+20);}
+    else if(Math.hypot(k.x-p.x,k.y-p.y)<PR+MR+75){p.tx=k.x+ux*90;p.ty=k.y+uy*90;}
+    else{p.tx=k.x-ux*(PR+MR+20);p.ty=k.y-uy*(PR+MR+20);}
+  }else{
+    if(p.dy==null){
+      let y=k.y;
+      if(k.vx*dir<-40){
+        const t=(home-k.x)/k.vx;
+        if(t>0&&t<1.5){const h2=Y1-Y0-2*PR;let r=(k.y+k.vy*t-Y0-PR)%(2*h2);if(r<0)r+=2*h2;y=Y0+PR+(r>h2?2*h2-r:r);}
+      }
+      p.dy=y+p.off;
+    }
+    p.tx=home;p.ty=clamp(p.dy,MY-GOAL,MY+GOAL);
+  }
+  p.tx=clamp(p.tx,h.a,h.b);p.ty=clamp(p.ty,Y0+MR,Y1-MR);
+}
+
+function moveMallet(G,p,dt){
+  const h=half(p.side),max=(p.bot?(BOTS[G.level]||BOTS[2]).v:VMAL)*dt;
+  if(p.bot)botThink(G,p,dt);
+  else if(p.ix||p.iy){p.tx=clamp(p.x+p.ix*90,h.a,h.b);p.ty=clamp(p.y+p.iy*90,Y0+MR,Y1-MR);}
+  p.press=0;
+  const ox=p.x,oy=p.y,dx=p.tx-p.x,dy=p.ty-p.y,d=Math.hypot(dx,dy);
+  if(d>max){p.x+=dx/d*max;p.y+=dy/d*max;}else{p.x=p.tx;p.y=p.ty;}
+  p.x=clamp(p.x,h.a,h.b);p.y=clamp(p.y,Y0+MR,Y1-MR);
+  p.vx=(p.x-ox)/dt;p.vy=(p.y-oy)/dt;
+}
+function walls(G,k){
+  let hit=false;
+  if(k.y<Y0+PR){k.y=Y0+PR;k.vy=Math.abs(k.vy)*.9;hit=true;}
+  if(k.y>Y1-PR){k.y=Y1-PR;k.vy=-Math.abs(k.vy)*.9;hit=true;}
+  const open=Math.abs(k.y-MY)<GOAL-PR*.4;
+  if(!open){
+    if(k.x<X0+PR){k.x=X0+PR;k.vx=Math.abs(k.vx)*.9;hit=true;}
+    if(k.x>X1-PR){k.x=X1-PR;k.vx=-Math.abs(k.vx)*.9;hit=true;}
+  }
+  if(hit&&Math.hypot(k.vx,k.vy)>200&&G.hitT<=0){ev(G,{k:'tap'});G.hitT=.08;}
+}
+function strike(G,p,k){
+  let dx=k.x-p.x,dy=k.y-p.y,d=Math.hypot(dx,dy);
+  if(d>=PR+MR)return;
+  if(d<.01){dx=p.side?-1:1;dy=0;d=1;}
+  const nx=dx/d,ny=dy/d;
+  k.x=p.x+nx*(PR+MR);k.y=p.y+ny*(PR+MR);
+  const power=p.bot?(BOTS[G.level]||BOTS[2]).hit:1;
+  const vn=(k.vx-p.vx*power)*nx+(k.vy-p.vy*power)*ny;
+  if(vn<0){
+    k.vx-=1.85*vn*nx;k.vy-=1.85*vn*ny;
+    if(-vn>150&&G.hitT<=0){ev(G,{k:'block'});if(!p.bot)ev(G,{k:'drop',id:p.id});G.hitT=.08;}
+  }
+  G.last=p;
+}
+function physics(G,dt){
+  const k=G.puck,N=6,h=dt/N;
+  for(const p of G.players)moveMallet(G,p,dt);
+  const mal=G.players.map(p=>({p,x:p.x,y:p.y}));
+  for(let s=0;s<N;s++){
+    k.x+=k.vx*h;k.y+=k.vy*h;
+    walls(G,k);
+    // o batedor avança aos poucos para não atravessar o disco
+    for(const m of mal){const p=m.p,back=(N-1-s)*h;p.x=m.x-p.vx*back;p.y=m.y-p.vy*back;strike(G,p,k);}
+    walls(G,k);
+    // disco prensado na parede: quem cede é o batedor
+    for(const m of mal){
+      const dx=m.p.x-k.x,dy=m.p.y-k.y,d=Math.hypot(dx,dy);
+      if(d<PR+MR-1&&d>.01){m.x+=dx/d*(PR+MR-d);m.y+=dy/d*(PR+MR-d);}
+    }
+    const sp=Math.hypot(k.vx,k.vy);if(sp>VPUCK){k.vx*=VPUCK/sp;k.vy*=VPUCK/sp;}
+    if(k.x<X0-PR||k.x>X1+PR)return goal(G,k.x<MX?1:0);
+  }
+  for(const m of mal){m.p.x=m.x;m.p.y=m.y;}
+  const f=Math.pow(.75,dt);k.vx*=f;k.vy*=f;
+  G.idle=Math.hypot(k.vx,k.vy)<12?G.idle+dt:0;
+  if(G.idle>5){k.vx=(MX-k.x)*.6||90;k.vy=(MY-k.y)*.6||60;G.idle=0;}
+}
+function goal(G,side){
+  G.score[side]++;G.flash=1;
+  const who=G.last&&G.last.side===side?G.last:null;if(who)who.goals++;
+  G.scorer=who?who.name:'';G.scoreSide=side;
+  ev(G,{k:'win'});
+  for(const p of G.players)if(!p.bot)ev(G,{k:p.side===side?'correct':'wrong',id:p.id});
+  G.puck.vx=G.puck.vy=0;G.puck.x=-999;G.trail=[];
+  if(G.score[side]>=G.win){G.winner=side;G.phase='matchover';G.timer=7;}
+  else{G.phase='goal';G.timer=1.6;G.serve=side?0:1;}
+}
+function step(G,dt){
+  G.t+=dt;if(G.hitT>0)G.hitT-=dt;if(G.flash>0)G.flash-=dt*1.5;
+  if(G.phase==='countdown'){
+    G.timer-=dt;const c=Math.ceil(G.timer);
+    if(c<=2&&c>=1&&c<G.lastCount){G.lastCount=c;ev(G,{k:'count'});}
+    for(const p of G.players)moveMallet(G,p,dt);
+    if(G.timer<=0){G.phase='play';G.last=null;ev(G,{k:'go'});}
+  }else if(G.phase==='play'){
+    physics(G,dt);
+    if(G.phase==='play'){G.trail.push(G.puck.x,G.puck.y);if(G.trail.length>12)G.trail.splice(0,2);}
+  }else if(G.phase==='goal'){
+    G.timer-=dt;for(const p of G.players)moveMallet(G,p,dt);
+    if(G.timer<=0){serve(G,G.serve);G.phase='play';G.last=null;}
+  }else if(G.phase==='matchover'){
+    G.timer-=dt;if(G.timer<=0)resetToLobby(G);
+  }
+}
+
+function circ(c,x,y,r,col){c.fillStyle=col;c.beginPath();c.arc(x,y,r,0,6.2832);c.fill();}
+function draw(G,c,Q,code){
+  c.fillStyle='#10163c';c.fillRect(0,0,W,H);
+  c.fillStyle='#c9d4ef';U.rr(c,X0-22,Y0-22,X1-X0+44,Y1-Y0+44,30);c.fill();
+  c.fillStyle='#f4f8ff';c.fillRect(X0,Y0,X1-X0,Y1-Y0);
+  c.fillStyle='rgba(255,77,94,.07)';c.fillRect(X0,Y0,MX-X0,Y1-Y0);
+  c.fillStyle='rgba(63,140,255,.07)';c.fillRect(MX,Y0,X1-MX,Y1-Y0);
+  c.fillStyle='#e0475a';c.fillRect(MX-3,Y0,6,Y1-Y0);
+  c.strokeStyle='#8fb0e8';c.lineWidth=5;
+  c.beginPath();c.arc(MX,MY,95,0,6.2832);c.stroke();
+  c.beginPath();c.arc(X0,MY,GOAL+40,-1.5708,1.5708);c.stroke();
+  c.beginPath();c.arc(X1,MY,GOAL+40,1.5708,4.7124);c.stroke();
+  for(let s=0;s<2;s++){
+    const x=s?X1:X0-22;
+    c.fillStyle='#05081a';c.fillRect(x,MY-GOAL,22,GOAL*2);
+    c.fillStyle=SIDE[s];c.fillRect(s?X1+18:X0-22,MY-GOAL,4,GOAL*2);
+  }
+  U.txt(c,String(G.score[0]),MX-90,58,64,SIDE[0],'right',true);
+  U.txt(c,String(G.score[1]),MX+90,58,64,SIDE[1],'left',true);
+  U.txt(c,'até '+G.win,MX,58,22,'#aab6ee');
+  for(let s=0;s<2;s++){
+    const names=G.players.filter(p=>p.side===s).map(p=>p.name).join(' + ')||SNAME[s];
+    U.txt(c,names,s?X1:X0,58,28,SIDE[s],s?'right':'left',true);
+  }
+  for(let i=0;i<G.trail.length;i+=2){c.globalAlpha=(i+2)/G.trail.length*.25;circ(c,G.trail[i],G.trail[i+1],PR*.8,'#222b55');}
+  c.globalAlpha=1;
+  const k=G.puck;
+  if(k.x>0){circ(c,k.x+4,k.y+5,PR,'rgba(0,0,0,.22)');circ(c,k.x,k.y,PR,'#1b2246');circ(c,k.x,k.y,PR*.55,'#ffd23f');}
+  for(const p of G.players){
+    circ(c,p.x+6,p.y+8,MR,'rgba(0,0,0,.2)');circ(c,p.x,p.y,MR,SIDE[p.side]);circ(c,p.x,p.y,MR*.72,'rgba(255,255,255,.35)');
+    circ(c,p.x,p.y,MR*.55,COLORS[p.color].c);
+    U.badge(c,p,p.x,p.y,MR*.95);
+  }
+  if(G.phase==='countdown')U.txt(c,String(Math.min(2,Math.max(1,Math.ceil(G.timer)))),MX,MY,150,'#ffd23f',null,true);
+  else if(G.phase==='goal'){
+    c.globalAlpha=Math.max(0,G.flash)*.3;c.fillStyle=SIDE[G.scoreSide];c.fillRect(0,0,W,H);c.globalAlpha=1;
+    U.txt(c,'GOL!',MX,MY-20,140,SIDE[G.scoreSide],null,true);
+    if(G.scorer)U.txt(c,G.scorer,MX,MY+80,40,'#fff',null,true);
+  }else if(G.phase==='matchover'){
+    c.fillStyle='rgba(6,9,32,.86)';c.fillRect(0,0,W,H);
+    U.txt(c,SNAME[G.winner].toUpperCase()+' VENCEU!',MX,120,60,SIDE[G.winner],null,true);
+    U.txt(c,G.score[0]+' × '+G.score[1],MX,200,54,'#fff',null,true);
+    const list=G.players.slice().sort((a,b)=>(b.side===G.winner)-(a.side===G.winner)||b.goals-a.goals);
+    U.rank(c,list.map(p=>({p,score:p.goals+(p.goals===1?' gol':' gols'),tag:''})),MX-330,260,660,80,32);
+  }
+  c.globalAlpha=.6;U.txt(c,'Sala '+(code||''),W/2,H-14,16,G.phase==='matchover'?'#fff':'#aab6ee');c.globalAlpha=1;
+}
+function ctrlState(G,p){
+  const ph=G.phase,team=SNAME[p.side];
+  let msg='Time '+team+' · arraste o dedo para mover';
+  if(ph==='lobby')msg='Você é do time '+team+'\nEsperando começar…';
+  else if(ph==='goal')msg=G.scoreSide===p.side?'GOL do seu time!':'Levaram gol!';
+  else if(ph==='matchover')msg=G.winner===p.side?'VOCÊS VENCERAM!':'Fim da partida';
+  return{hud:team+' · '+G.score[p.side]+' x '+G.score[p.side?0:1],msg,cd:[],
+    ui:{k:'pad',side:p.side,c:SIDE[p.side],on:ph!=='matchover'}};
+}
+
+return{
+  id:'hockey',name:'Hóquei de Mesa',icon:'🏒',
+  desc:'Mesa de hóquei: arraste o dedo no celular e faça gol.',
+  info:'1 contra 1 ou 2 contra 2 + bots',max:4,
+  hint:'Cada celular vira a sua metade da mesa: arraste o dedo para mover o batedor. Gire o celular para ficar na horizontal.',
+  keys:'Teclado: A/D e setas movem o batedor.',
+  options:[
+    {key:'win',label:'Gols para vencer',values:[{v:5,t:'5'},{v:7,t:'7'},{v:10,t:'10'}],def:7},
+    {key:'level',label:'Bot',values:[{v:1,t:'fácil'},{v:2,t:'normal'},{v:3,t:'difícil'}],def:2}],
+  create(){
+    const G=newGame();
+    const inst={id:'hockey',G,max:4,opts:{win:7,level:2},
+      add(o){return addPlayer(G,o);},
+      remove(id){removePlayer(G,id);},
+      addBot(){
+        const used=new Set(G.players.map(p=>p.name));
+        return addPlayer(G,{name:BOT_NAMES.find(n=>!used.has(n))||'Bot',bot:true});
+      },
+      start(){
+        for(let s=0;s<2;s++)if(!G.players.some(p=>p.side===s)){
+          const other=G.players.filter(p=>p.side!==s);
+          if(other.length>1)other[other.length-1].side=s;else inst.addBot();
+        }
+        G.score=[0,0];G.winner=-1;G.win=inst.opts.win;G.level=inst.opts.level;G.players.forEach(p=>{p.goals=0;});
+        faceOff(G,Math.random()<.5?0:1);
+      },
+      toLobby(){resetToLobby(G);},
+      step(dt){step(G,dt);},
+      draw(c,now,Q,code){draw(G,c,Q,code);},
+      /* o celular manda a posição do dedo (0 a 1) dentro da própria metade */
+      act(p,m){
+        if(m.t!=='a'||!Array.isArray(m.v)||p.bot)return;
+        const h=half(p.side),u=clamp(+m.v[0]||0,0,1),v=clamp(+m.v[1]||0,0,1);
+        p.tx=h.a+(h.b-h.a)*u;p.ty=Y0+MR+(Y1-Y0-2*MR)*v;
+      },
+      phase(){return G.phase;},
+      ctrl(p){return ctrlState(G,p);},
+      count(){return G.players.filter(p=>p.connected||p.bot).length;}
+    };
+    return inst;
+  },
+  _:{X0,X1,Y0,Y1,MX,MY,PR,MR,GOAL}
 };
 })();
 
@@ -5001,6 +5268,26 @@ function makeCustomUI(root,send){
     window.addEventListener('resize',fit);
     return{set(u){on=u.on!==false;},fit};
   }
+  function buildPad(ui){
+    const wrap=el('div','cuiPadWrap'),pad=el('div','cuiPad'),dot=el('i','cuiDot');
+    pad.appendChild(dot);wrap.appendChild(pad);body.appendChild(wrap);
+    pad.classList.add(ui.side?'r':'l');pad.style.borderColor=dot.style.background=ui.c;
+    let id=null,on=true,last=0,timer=0,pos=null;
+    const flush=()=>{clearTimeout(timer);timer=0;if(pos){last=Date.now();send({t:'a',v:pos});pos=null;}};
+    function at(e){
+      const r=pad.getBoundingClientRect();if(!r.width||!r.height)return;
+      const u=clamp((e.clientX-r.left)/r.width,0,1),v=clamp((e.clientY-r.top)/r.height,0,1);
+      dot.style.left=u*100+'%';dot.style.top=v*100+'%';
+      pos=[Math.round(u*1000)/1000,Math.round(v*1000)/1000];
+      const wait=33-(Date.now()-last);
+      if(wait<=0)flush();else if(!timer)timer=setTimeout(flush,wait);
+    }
+    pad.addEventListener('pointerdown',e=>{if(!on||id!==null)return;e.preventDefault();id=e.pointerId;try{pad.setPointerCapture(id);}catch(_){}at(e);});
+    pad.addEventListener('pointermove',e=>{if(e.pointerId===id){e.preventDefault();at(e);}});
+    const up=e=>{if(e.pointerId===id){id=null;flush();}};
+    pad.addEventListener('pointerup',up);pad.addEventListener('pointercancel',up);
+    return{set(u){on=u.on!==false;}};
+  }
   function update(ui,msg){
     msgEl.textContent=msg||'';
     ui=ui||{k:'none'};lastUi=ui;
@@ -5008,12 +5295,14 @@ function makeCustomUI(root,send){
     if(ui.k==='choice')s+='|'+ui.cols+'|'+ui.o.map(o=>o.t+o.c).join('~');
     else if(ui.k==='text')s+='|'+(ui.ph||'');
     else if(ui.k==='tap')s+='|';
+    else if(ui.k==='pad')s+='|'+ui.side;
     if(s!==sig){
       sig=s;body.textContent='';cur=null;
       if(ui.k==='choice')cur=buildChoice(ui);
       else if(ui.k==='tap')cur=buildTap(ui);
       else if(ui.k==='text')cur=buildText(ui);
       else if(ui.k==='draw')cur=buildDraw(ui);
+      else if(ui.k==='pad')cur=buildPad(ui);
     }
     if(cur)cur.set(ui);
   }
