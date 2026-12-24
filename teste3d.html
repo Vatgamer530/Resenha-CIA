@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Teste 3D</title>
+<style>
+html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#0b1026;color:#fff;font-family:Arial,sans-serif}
+#c{position:absolute;left:0;top:0;width:100%;height:100%}
+#info{position:absolute;left:0;right:0;top:0;padding:10px;text-align:center;font-size:3.6vmin;font-weight:bold;text-shadow:0 2px 6px #000}
+#res{position:absolute;left:50%;top:50%;width:80%;transform:translate(-50%,-50%);background:rgba(8,12,32,.94);border:3px solid #ffd166;border-radius:20px;padding:20px;text-align:center;font-size:4vmin;line-height:1.6;display:none}
+#res b{color:#ffd166}
+button{font-size:3.6vmin;font-weight:bold;padding:10px 24px;border:0;border-radius:12px;background:#ffd166;color:#222}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="info">Preparando o teste...</div>
+<div id="res"></div>
+<script>
+(function(){
+var cv=document.getElementById('c'),info=document.getElementById('info'),res=document.getElementById('res');
+function fim(html){res.innerHTML=html;res.style.display='block';}
+var gl=null;
+try{gl=cv.getContext('webgl')||cv.getContext('experimental-webgl');}catch(e){}
+if(!gl){info.innerHTML='';fim('<b>Este navegador não tem 3D (WebGL).</b><br>Tire uma foto desta tela e me mande.');return;}
+var raf=window.requestAnimationFrame||window.webkitRequestAnimationFrame||function(f){return setTimeout(function(){f(Date.now());},16);};
+
+function sh(type,src){var s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s;}
+var prog=gl.createProgram();
+try{
+  gl.attachShader(prog,sh(gl.VERTEX_SHADER,'attribute vec3 p;attribute vec3 n;attribute vec2 uv;uniform mat4 vp;uniform vec3 pos;uniform vec3 size;varying float l;varying vec2 t;void main(){l=.55+.45*max(dot(n,normalize(vec3(.4,1.,.55))),0.);t=uv;gl_Position=vp*vec4(p*size+pos,1.);}'));
+  gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,'precision mediump float;uniform vec3 col;uniform sampler2D tex;uniform float useTex;varying float l;varying vec2 t;void main(){vec3 c=useTex>.5?texture2D(tex,t).rgb:col;gl_FragColor=vec4(c*l,1.);}'));
+  gl.linkProgram(prog);
+  if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw new Error('link');
+}catch(e){info.innerHTML='';fim('<b>O 3D não funcionou neste aparelho.</b><br>Tire uma foto desta tela e me mande.<br><small>'+String(e.message).slice(0,120)+'</small>');return;}
+gl.useProgram(prog);
+var loc={p:gl.getAttribLocation(prog,'p'),n:gl.getAttribLocation(prog,'n'),uv:gl.getAttribLocation(prog,'uv'),vp:gl.getUniformLocation(prog,'vp'),pos:gl.getUniformLocation(prog,'pos'),size:gl.getUniformLocation(prog,'size'),col:gl.getUniformLocation(prog,'col'),useTex:gl.getUniformLocation(prog,'useTex')};
+
+/* malhas: cubo, bola facetada (low poly) e chão */
+function mesh(data){var b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);return{b:b,n:data.length/8};}
+function tri(out,a,b,c,n,ua,ub,uc){var v=[a,b,c],u=[ua||[0,0],ub||[0,0],uc||[0,0]];for(var i=0;i<3;i++)out.push(v[i][0],v[i][1],v[i][2],n[0],n[1],n[2],u[i][0],u[i][1]);}
+function cube(){
+  var o=[],f=[[[1,0,0],[0,1,0],[0,0,1]],[[-1,0,0],[0,1,0],[0,0,-1]],[[0,1,0],[0,0,1],[1,0,0]],[[0,-1,0],[0,0,-1],[1,0,0]],[[0,0,1],[1,0,0],[0,1,0]],[[0,0,-1],[-1,0,0],[0,1,0]]];
+  f.forEach(function(q){var n=q[0],u=q[1],v=q[2];function P(i,j){return[.5*(n[0]+i*u[0]+j*v[0]),.5*(n[1]+i*u[1]+j*v[1]),.5*(n[2]+i*u[2]+j*v[2])];}tri(o,P(-1,-1),P(1,-1),P(1,1),n);tri(o,P(-1,-1),P(1,1),P(-1,1),n);});
+  return mesh(o);
+}
+function ball(){
+  var o=[],A=8,B=6;
+  function P(i,j){var a=i/A*Math.PI*2,b=j/B*Math.PI-Math.PI/2;return[.5*Math.cos(b)*Math.cos(a),.5*Math.sin(b),.5*Math.cos(b)*Math.sin(a)];}
+  function face(a,b,c){var x=a[0]+b[0]+c[0],y=a[1]+b[1]+c[1],z=a[2]+b[2]+c[2],l=Math.sqrt(x*x+y*y+z*z)||1;tri(o,a,b,c,[x/l,y/l,z/l]);}
+  for(var i=0;i<A;i++)for(var j=0;j<B;j++){face(P(i,j),P(i+1,j),P(i+1,j+1));face(P(i,j),P(i+1,j+1),P(i,j+1));}
+  return mesh(o);
+}
+var W=24,D=14,CW=64,CH=32,CUBE=cube(),BALL=ball();
+var FLOOR=(function(){var o=[],a=[-W/2,0,-D/2],b=[W/2,0,-D/2],c=[W/2,0,D/2],d=[-W/2,0,D/2],n=[0,1,0];tri(o,a,c,b,n,[0,0],[1,1],[1,0]);tri(o,a,d,c,n,[0,0],[0,1],[1,1]);return mesh(o);})();
+
+/* tinta do chão: uma textura pequena, atualizada só onde pinta */
+var tex=gl.createTexture(),px=new Uint8Array(CW*CH*4),sujo=true;
+gl.bindTexture(gl.TEXTURE_2D,tex);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+function limpar(){for(var y=0;y<CH;y++)for(var x=0;x<CW;x++){var i=(y*CW+x)*4,v=((x>>2)+(y>>2))%2?200:215;px[i]=v;px[i+1]=v;px[i+2]=v+20;px[i+3]=255;}sujo=true;}
+limpar();
+var CORES=[[255,90,100],[70,140,255],[80,220,130],[255,200,60],[190,110,255],[255,140,40]];
+var ps=CORES.map(function(c,i){return{x:(i%3-1)*7,z:(i<3?-1:1)*3.5,a:i*1.3,c:c};});
+function pintar(p){
+  var cx=(p.x/W+.5)*CW,cy=(p.z/D+.5)*CH;
+  for(var y=Math.floor(cy-2);y<=cy+2;y++)for(var x=Math.floor(cx-2);x<=cx+2;x++){
+    if(x<0||y<0||x>=CW||y>=CH||(x-cx)*(x-cx)+(y-cy)*(y-cy)>5)continue;
+    var i=(y*CW+x)*4;px[i]=p.c[0];px[i+1]=p.c[1];px[i+2]=p.c[2];sujo=true;
+  }
+}
+
+/* câmera: perspectiva olhando a arena de cima, inclinada */
+function mul(a,b){var r=new Float32Array(16);for(var i=0;i<4;i++)for(var j=0;j<4;j++){var s=0;for(var k=0;k<4;k++)s+=a[k*4+j]*b[i*4+k];r[i*4+j]=s;}return r;}
+function camera(asp){
+  var fov=44*Math.PI/180,f=1/Math.tan(fov/2),nr=1,fr=100;
+  var proj=[f/asp,0,0,0, 0,f,0,0, 0,0,(fr+nr)/(nr-fr),-1, 0,0,2*fr*nr/(nr-fr),0];
+  var t=52*Math.PI/180,c=Math.cos(t),s=Math.sin(t),dist=Math.max(23,40/asp);
+  var view=[1,0,0,0, 0,c,s,0, 0,-s,c,0, 0,0,-dist,1];
+  return mul(proj,view);
+}
+function draw(m,x,y,z,sx,sy,sz,c){
+  gl.bindBuffer(gl.ARRAY_BUFFER,m.b);
+  gl.vertexAttribPointer(loc.p,3,gl.FLOAT,false,32,0);gl.vertexAttribPointer(loc.n,3,gl.FLOAT,false,32,12);gl.vertexAttribPointer(loc.uv,2,gl.FLOAT,false,32,24);
+  gl.uniform3f(loc.pos,x,y,z);gl.uniform3f(loc.size,sx,sy,sz);
+  if(c){gl.uniform1f(loc.useTex,0);gl.uniform3f(loc.col,c[0]/255,c[1]/255,c[2]/255);}else gl.uniform1f(loc.useTex,1);
+  gl.drawArrays(gl.TRIANGLES,0,m.n);
+}
+gl.enableVertexAttribArray(loc.p);gl.enableVertexAttribArray(loc.n);gl.enableVertexAttribArray(loc.uv);
+gl.enable(gl.DEPTH_TEST);
+gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,CW,CH,0,gl.RGBA,gl.UNSIGNED_BYTE,px);
+
+var FASES=[{n:'Leve',h:360,obj:12},{n:'Média',h:540,obj:30},{n:'Pesada',h:720,obj:60}];
+var DUR=8000,AQUECE=1500,fase=0,ini=null,ultimo=null,quadros=0,tempo=0,out=[],rodando=true;
+function ajusta(){var w=window.innerWidth,h=window.innerHeight,ch=Math.min(FASES[fase].h,h),cw=Math.round(ch*w/h);if(cv.width!==cw||cv.height!==ch){cv.width=cw;cv.height=ch;}gl.viewport(0,0,cw,ch);}
+function quadro(ts){
+  if(!rodando)return;
+  if(ini===null){ini=ts;ultimo=ts;}
+  var ms=ts-ultimo;ultimo=ts;var dt=Math.min(ms/1000,.1),passou=ts-ini;
+  if(passou>AQUECE){quadros++;tempo+=ms;}
+  ajusta();
+  ps.forEach(function(p,i){
+    p.a+=Math.sin(ts/700+i*2)*2.4*dt;p.x+=Math.cos(p.a)*5*dt;p.z+=Math.sin(p.a)*5*dt;
+    if(Math.abs(p.x)>W/2-.8){p.x=p.x>0?W/2-.8:-W/2+.8;p.a=Math.PI-p.a;}
+    if(Math.abs(p.z)>D/2-.8){p.z=p.z>0?D/2-.8:-D/2+.8;p.a=-p.a;}
+    pintar(p);
+  });
+  if(sujo){gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,CW,CH,gl.RGBA,gl.UNSIGNED_BYTE,px);sujo=false;}
+  gl.clearColor(.07,.1,.24,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  gl.uniformMatrix4fv(loc.vp,false,camera(cv.width/cv.height));
+  draw(FLOOR,0,0,0,1,1,1,null);
+  draw(CUBE,0,-.8,0,W+1,1.5,D+1,[60,74,120]);
+  draw(CUBE,0,.4,-D/2-.3,W+1.2,1,.6,[110,130,190]);
+  draw(CUBE,-W/2-.3,.4,0,.6,1,D,[110,130,190]);
+  draw(CUBE,W/2+.3,.4,0,.6,1,D,[110,130,190]);
+  var k=FASES[fase].obj,i;
+  for(i=0;i<k;i++){var a=i/k*Math.PI*2,x=Math.cos(a)*(W/2+2),z=Math.sin(a)*(D/2+1.5);draw(BALL,x,.3+Math.sin(ts/300+i)*.3,z,1.1,1.1,1.1,CORES[i%6]);}
+  ps.forEach(function(p){
+    var pulo=Math.abs(Math.sin(ts/120+p.a))*.15;
+    draw(BALL,p.x,.75+pulo,p.z,1.3,1.5,1.3,p.c);
+    draw(BALL,p.x,1.85+pulo,p.z,.95,.95,.95,[255,225,195]);
+    var dx=Math.cos(p.a),dz=Math.sin(p.a);
+    draw(CUBE,p.x+dx*.8,.9+pulo,p.z+dz*.8,.35,.35,.35,[40,45,70]);
+  });
+  var fps=tempo?quadros*1000/tempo:0;
+  info.innerHTML='Teste '+(fase+1)+' de 3 · '+FASES[fase].n+' · '+(fps?Math.round(fps)+' quadros por segundo':'medindo...');
+  if(passou>DUR){
+    out.push({n:FASES[fase].n,h:cv.height,f:Math.round(fps)});
+    fase++;ini=null;quadros=0;tempo=0;limpar();
+    if(fase>=FASES.length){fase=FASES.length-1;rodando=false;resultado();return;}
+  }
+  raf(quadro);
+}
+function nota(f){return f>=45?'liso':f>=28?'bom':f>=18?'um pouco travado':'travando';}
+function resultado(){
+  info.innerHTML='';
+  var h='<b>Resultado do teste 3D</b><br>';
+  out.forEach(function(o){h+=o.n+' ('+o.h+'p): <b>'+o.f+'</b> qps · '+nota(o.f)+'<br>';});
+  h+='<small>Tela '+window.innerWidth+'×'+window.innerHeight+'</small><br>Tire uma foto desta tela e me mande.<br><br><button id="de">Testar de novo</button>';
+  fim(h);
+  document.getElementById('de').onclick=function(){location.reload();};
+}
+cv.addEventListener('webglcontextlost',function(e){e.preventDefault();rodando=false;info.innerHTML='';fim('<b>O 3D parou no meio do teste</b> (fase '+FASES[fase].n+').<br>Tire uma foto desta tela e me mande.');},false);
+raf(quadro);
+})();
+</script>
+</body>
+</html>
