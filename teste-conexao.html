@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Teste de conexão</title>
+<style>body{background:#0d1430;color:#fff;font:20px sans-serif;margin:16px}h1{font-size:24px;margin:0 0 8px}p{margin:4px 0;word-break:break-word}.ok{color:#6dff9c}.no{color:#ff8a8a}.in{color:#ffe08a}</style></head>
+<body><h1>Teste de conexão da Central</h1><div id="log"></div>
+<script>
+/* escrito em JavaScript antigo de propósito, para rodar até em TV Box velha */
+var lastErr='';
+window.onerror=function(m,src,line){lastErr=m+' (linha '+line+')';};
+function say(t,c){var p=document.createElement('p');p.textContent=t;p.className=c||'';document.getElementById('log').appendChild(p);return p;}
+var v=/(Chrome|Firefox|Version|SamsungBrowser)\/(\d+)/.exec(navigator.userAgent);
+say('Navegador: '+(v?v[1]+' '+v[2]:navigator.userAgent),'in');
+say('Data e hora do aparelho: '+new Date().toLocaleString(),'in');
+say('Conexão direta (WebRTC): '+(window.RTCPeerConnection?'sim':'NÃO TEM'),window.RTCPeerConnection?'ok':'no');
+
+function get(url,cb){
+  var x=new XMLHttpRequest();
+  x.open('GET',url+'?t='+Date.now());x.timeout=15000;
+  x.onload=function(){cb(x.status,x.responseText||'');};
+  x.onerror=x.ontimeout=function(){cb(0,'');};
+  x.send();
+}
+get('central.html',function(s,t){
+  if(s!==200)return say('central.html: erro '+s,'no');
+  say('central.html no site: '+(t.indexOf('PEER_SOURCES')>0?'versão NOVA':'versão ANTIGA'),t.indexOf('PEER_SOURCES')>0?'ok':'no');
+});
+get('peerjs.min.js',function(s,t){
+  if(s!==200)return say('peerjs.min.js no site: erro '+s,'no');
+  var html=/^\s*</.test(t);
+  say('peerjs.min.js no site: '+Math.round(t.length/1024)+' KB'+(html?', mas é uma PÁGINA e não o programa':''),html||t.length<50000?'no':'ok');
+  say('Começo do arquivo: '+t.slice(0,60),'in');
+});
+
+var SOURCES=[['arquivo do site','peerjs.min.js'],['unpkg','https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js'],['jsdelivr','https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js']];
+var i=0;
+function load(){
+  if(i>=SOURCES.length){say('Nenhuma fonte funcionou. Tire uma foto desta tela.','no');return;}
+  var src=SOURCES[i++],sc=document.createElement('script'),over=false;
+  lastErr='';
+  function done(ok){
+    if(over)return;over=true;clearTimeout(tm);
+    setTimeout(function(){
+      if(window.Peer){say('Carregar ('+src[0]+'): funcionou','ok');connect();return;}
+      say('Carregar ('+src[0]+'): '+(ok?'baixou, mas o navegador não conseguiu rodar '+lastErr:'não baixou'),'no');
+      load();
+    },100);
+  }
+  var tm=setTimeout(function(){done(false);},15000);
+  sc.onload=function(){done(true);};sc.onerror=function(){done(false);};
+  sc.src=src[1];document.head.appendChild(sc);
+}
+function connect(){
+  var st=say('Falando com o servidor de salas…','in'),end=false;
+  function fim(t,c){if(end)return;end=true;st.textContent=t;st.className=c;say('Fim do teste. Tire uma foto desta tela.','in');}
+  try{
+    var p=new Peer();
+    p.on('open',function(){fim('Servidor de salas: conectou! Este aparelho consegue criar sala.','ok');});
+    p.on('error',function(e){fim('Servidor de salas: erro '+(e.type||'')+' '+(e.message||''),'no');});
+    setTimeout(function(){fim('Servidor de salas: não respondeu em 20 segundos.','no');},20000);
+  }catch(e){fim('Erro ao criar a sala: '+e.message,'no');}
+}
+load();
+</script></body></html>
