@@ -7533,9 +7533,35 @@ function netError(msg){
   $$('.js-err').forEach(e=>{e.textContent=msg;e.hidden=false;});
   $$('.js-code').forEach(e=>{e.textContent='—';});
 }
+/* se o primeiro endereço da peça de conexão falhar (acontece em TV Box), tenta outros.
+   "peerjs.min.js" é uma cópia opcional guardada junto do site. */
+const PEER_SOURCES=['peerjs.min.js','https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js','https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js?de-novo=1'];
+let peerWait=null;
+function loadPeer(done){
+  if(typeof Peer!=='undefined'){done(true);return;}
+  if(peerWait){peerWait.push(done);return;}
+  peerWait=[done];
+  let i=0;
+  const end=ok=>{const l=peerWait;peerWait=null;l.forEach(f=>f(ok));};
+  const next=()=>{
+    if(typeof Peer!=='undefined'){end(true);return;}
+    if(i>=PEER_SOURCES.length){end(false);return;}
+    const sc=document.createElement('script');let over=false;
+    const fin=()=>{if(over)return;over=true;clearTimeout(tm);next();};
+    const tm=setTimeout(fin,12000);
+    sc.onload=fin;sc.onerror=fin;sc.src=PEER_SOURCES[i++];
+    document.head.appendChild(sc);
+  };
+  next();
+}
 function startHostNet(attempt){
   if(typeof Peer==='undefined'){
-    netError('Não consegui carregar a biblioteca de conexão (PeerJS). Verifique a internet. Você ainda pode jogar com bots e neste aparelho.');
+    netError('Baixando a peça de conexão…');
+    loadPeer(ok=>{
+      if(ok){$$('.js-err').forEach(e=>{e.hidden=true;e.onclick=null;});startHostNet(attempt);return;}
+      netError('Não consegui baixar a peça de conexão (PeerJS). Confira a internet, a data e a hora do aparelho e desligue bloqueador de anúncios. TOQUE AQUI (ou aperte OK) para tentar de novo.');
+      $$('.js-err').forEach(e=>{e.tabIndex=0;e.onclick=()=>startHostNet(attempt);e.onkeydown=k=>{if(k.key==='Enter')startHostNet(attempt);};});
+    });
     return;
   }
   roomCode=genCode();
@@ -8243,7 +8269,11 @@ function cGoClick(){
   connectCtrl();
 }
 function connectCtrl(){
-  if(typeof Peer==='undefined'){cStatus('Não consegui carregar a biblioteca de conexão (PeerJS). Verifique a internet.');$('#cGo').disabled=false;return;}
+  if(typeof Peer==='undefined'){
+    cStatus('Baixando a peça de conexão…');
+    loadPeer(ok=>{if(ok){connectCtrl();return;}cStatus('Não consegui baixar a peça de conexão (PeerJS). Verifique a internet e tente de novo.');$('#cGo').disabled=false;});
+    return;
+  }
   cleanupCtrl();
   const code=Ctrl.code;let opened=false;
   const pr=new Peer();Ctrl.peer=pr;
