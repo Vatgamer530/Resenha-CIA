@@ -136,9 +136,11 @@ details.bk summary{font-weight:700;cursor:pointer}
 .cuiMsg{flex:none;padding:8px 12px;text-align:center;font-size:3.4vw;font-size:clamp(16px,3.4vw,22px);font-weight:800;white-space:pre-line;line-height:1.25;text-shadow:0 2px 6px #000;min-height:20px}
 .cuiBody{flex:1;min-height:0;display:flex;flex-direction:column;padding:4px 10px 12px}
 .cuiGrid{flex:1;display:grid;gap:10px;min-height:0}
-.cuiOpt{border-radius:16px;font-weight:900;font-size:4vw;font-size:clamp(17px,4vw,28px);color:#fff;border:3px solid rgba(255,255,255,.35);box-shadow:0 5px 0 rgba(0,0,0,.35);padding:6px 10px;line-height:1.15;text-shadow:0 2px 4px rgba(0,0,0,.5);overflow:hidden}
+.cuiOpt{white-space:pre-line;border-radius:16px;font-weight:900;font-size:4vw;font-size:clamp(17px,4vw,28px);color:#fff;border:3px solid rgba(255,255,255,.35);box-shadow:0 5px 0 rgba(0,0,0,.35);padding:6px 10px;line-height:1.15;text-shadow:0 2px 4px rgba(0,0,0,.5);overflow:hidden}
 .cuiOpt:active,.cuiOpt.tap{filter:brightness(1.35);transform:translateY(3px);box-shadow:0 2px 0 rgba(0,0,0,.35)}
 .cuiOpt.off{pointer-events:none}
+.cuiGrid.small{grid-auto-rows:1fr;grid-gap:6px}
+.cuiGrid.small .cuiOpt{font-size:15px;padding:0 3px;line-height:1.15;min-height:0;border-width:2px;border-radius:11px}
 .cuiOpt.sel{border-color:#fff;filter:brightness(1.2);outline:4px solid #ffd23f}
 .cuiOpt.ok{border-color:#fff;outline:5px solid #35d07f;filter:brightness(1.15)}
 .cuiOpt.bad{outline:5px solid #ff4d5e;opacity:.8}
@@ -6361,7 +6363,7 @@ return{
 
 /* ===== BLOCOLÂNDIA · mundo de blocos em 3D, primeira pessoa, 1 ou 2 jogadores ===== */
 Games.blocos=(function(){
-const SX=128,SY=32,SZ=128,CH=16,MAXP=2,SEA=10,SAVE_KEY='cr_blocos128',REACH=5,VIEW=56;
+const SX=128,SY=32,SZ=128,CH=16,MAXP=2,SEA=10,OLD_KEY='cr_blocos128',DATA_KEY='cr_blocos_w',META_KEY='cr_blocos_m',SLOTS=4,REACH=5,VIEW=56;
 const AIR=0,GRAMA=1,TERRA=2,PEDRA=3,AREIA=4,TRONCO=5,FOLHAS=6,TABUA=7,TIJOLO=8,LAMPADA=9,AGUA=10,BASE=11;
 const NOMES=['','Grama','Terra','Pedra','Areia','Tronco','Folhas','Tábuas','Tijolo','Lâmpada','Água','Rocha-mãe'];
 const HOT=[GRAMA,TERRA,PEDRA,AREIA,TRONCO,FOLHAS,TABUA,TIJOLO,LAMPADA];
@@ -6421,19 +6423,53 @@ function unpack(t){
   for(let k=0;k+1<s.length;k+=2){const b=s.charCodeAt(k),n=s.charCodeAt(k+1);if(b>BASE||i+n>w.length)return null;w.fill(b,i,i+n);i+=n;}
   return i===w.length?w:null;
 }
-function loadSave(){try{const d=JSON.parse(localStorage.getItem(SAVE_KEY));const w=d&&unpack(d.w);return w?{w,t:+d.t||0}:null;}catch(e){return null;}}
-function save(G){if(!G.world||!G.unsaved)return;try{localStorage.setItem(SAVE_KEY,JSON.stringify({w:pack(G.world),t:Math.round(G.day)}));G.unsaved=false;}catch(e){}}
+const MODOS={c:'Criativo',s:'Sobrevivência'};
+const lsGet=k=>{try{return JSON.parse(localStorage.getItem(k));}catch(e){return null;}};
+function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true;}catch(e){return false;}}
+/* o mundo único das versões anteriores vira o Mundo 1 */
+function migrate(){
+  const old=lsGet(OLD_KEY);if(!old||!old.w||lsGet(DATA_KEY+1))return;
+  if(lsSet(DATA_KEY+1,{w:old.w,t:+old.t||40,mode:'c',inv:{}})){lsSet(META_KEY+1,{mode:'c',t:+old.t||40});try{localStorage.removeItem(OLD_KEY);}catch(e){}}
+}
+function listSlots(){
+  migrate();const a=[];
+  for(let i=1;i<=SLOTS;i++){const m=lsGet(META_KEY+i);a.push(m&&MODOS[m.mode]?m:null);}
+  return a;
+}
+function loadWorld(id){
+  const d=lsGet(DATA_KEY+id);if(!d||!d.w)return null;
+  let w=null;try{w=unpack(d.w);}catch(e){}
+  return w?{w,t:+d.t||40,inv:d.inv||{}}:null;
+}
+function deleteWorld(id){try{localStorage.removeItem(DATA_KEY+id);localStorage.removeItem(META_KEY+id);}catch(e){}}
+function save(G){
+  if(!G.world||!G.slot||!G.unsaved)return;
+  for(const p of G.players)keep(G,p);
+  const t=Math.round(G.day);
+  if(lsSet(DATA_KEY+G.slot,{w:pack(G.world),t,mode:G.mode,inv:G.invs})){lsSet(META_KEY+G.slot,{mode:G.mode,t});G.unsaved=false;G.saveErr=false;}
+  else G.saveErr=true;
+}
+/* mochila de cada jogador (guardada no mundo, pelo nome) */
+const keyOf=(G,p)=>{const i=G.players.indexOf(p);return G.players.slice(0,Math.max(0,i)).some(q=>q.name===p.name)?p.name+' (2)':p.name;};
+const emptyBag=()=>{const a=[];for(let i=0;i<=BASE;i++)a.push(0);return a;};
+function keep(G,p){if(G.mode==='s')G.invs[keyOf(G,p)]={n:p.inv.slice(),apple:p.apple,tool:p.tool,hp:p.hp};}
+function restore(G,p){
+  const d=G.mode==='s'&&G.invs[keyOf(G,p)];
+  p.inv=emptyBag();if(d&&d.n)for(let i=0;i<p.inv.length;i++)p.inv[i]=d.n[i]|0;
+  p.apple=d?d.apple|0:0;p.tool=d?d.tool|0:0;p.hp=d&&d.hp>0?d.hp:10;
+  p.menu=null;p.fly=false;p.mk=-1;p.mt=0;p.air=0;p.reg=0;p.jt=0;p.say='';p.sayT=0;
+}
 
 /* ---------- jogadores ---------- */
-function newGame(){return{phase:'lobby',t:0,day:40,players:[],events:[],nextId:1,world:null,spawn:[64,20,64],unsaved:false,saveT:10,dirty:new Set(),gen:0,fps:0,fpsN:0,fpsT:0};}
+function newGame(){return{phase:'lobby',menu:'list',menuCool:0,menuRid:0,slots:[],slot:0,mode:'c',invs:{},pick:0,saveErr:false,t:0,day:40,players:[],events:[],nextId:1,world:null,spawn:[64,20,64],unsaved:false,saveT:10,dirty:new Set(),gen:0,fps:0,fpsN:0,fpsT:0};}
 function addPlayer(G,o){
   if(o.bot||o.local||G.players.length>=MAXP)return null;
   const used=new Set(G.players.map(p=>p.color));
   let color=(o.color!=null&&!used.has(o.color))?o.color:0;
   if(o.color==null||used.has(o.color)){color=0;while(used.has(color))color++;}
   const p={id:G.nextId++,name:String(o.name||'Jogador').slice(0,10),color,bot:false,local:false,h:o.h||null,connected:true,discT:0,
-    ix:0,iy:0,held:0,press:0,lx:0,ly:0,waiting:false,x:0,y:0,z:0,vx:0,vy:0,vz:0,yaw:0,pitch:-.2,ground:false,sel:0,brk:0,put:0,aim:null};
-  G.players.push(p);if(G.world)place(G,p,G.players.length-1);return p;
+    ix:0,iy:0,held:0,press:0,lx:0,ly:0,waiting:false,x:0,y:0,z:0,vx:0,vy:0,vz:0,yaw:0,pitch:-.2,ground:false,sel:0,brk:0,put:0,aim:null,peak:0};
+  G.players.push(p);restore(G,p);if(G.world)place(G,p,G.players.length-1);return p;
 }
 /* o 2º jogador nasce ao lado, não dentro do 1º */
 function beside(G){
@@ -6441,7 +6477,7 @@ function beside(G){
   for(const[dx,dz]of[[2,0],[-2,0],[0,2],[0,-2],[2,2],[-2,-2],[1,0],[0,1]]){const h=top(G.world,Math.floor(sx+dx),Math.floor(sz+dz));if(h>SEA&&Math.abs(h+1-sy)<=2)return[sx+dx,h+1,sz+dz];}
   return[sx,sy+2,sz];
 }
-function place(G,p,i){const s=i?beside(G):G.spawn;p.x=s[0];p.y=s[1];p.z=s[2];p.vx=p.vy=p.vz=0;p.yaw=i?3.14:0;p.pitch=-.25;}
+function place(G,p,i){const s=i?beside(G):G.spawn;p.x=s[0];p.y=s[1];p.z=s[2];p.vx=p.vy=p.vz=0;p.yaw=i?3.14:0;p.pitch=-.25;p.peak=p.y;p.fly=false;}
 function hits(w,x,y,z){
   for(let by=Math.floor(y);by<=Math.floor(y+1.69);by++)for(let bz=Math.floor(z-.3);bz<=Math.floor(z+.3);bz++)for(let bx=Math.floor(x-.3);bx<=Math.floor(x+.3);bx++)if(solid(get(w,bx,by,bz)))return true;
   return false;
@@ -6454,7 +6490,14 @@ function move(G,p,dt){
   p.vx=(Math.sin(p.yaw)*fwd+Math.cos(p.yaw)*side)*sp/m;
   p.vz=(-Math.cos(p.yaw)*fwd+Math.sin(p.yaw)*side)*sp/m;
   const jump=(p.held|p.press)&1;
-  if(inWater){p.vy=Math.max(p.vy-9*dt,-3);if(jump)p.vy=4;}
+  /* criativo: dois toques seguidos no pulo ligam ou desligam o voo */
+  p.jt-=dt;
+  if(G.mode==='c'&&p.press&1){if(p.jt>0){p.fly=!p.fly;p.vy=0;p.jt=0;}else p.jt=.4;}
+  if(p.fly){
+    p.vy=p.held&1?6:Math.abs(p.pitch)>.3?Math.sin(p.pitch)*fwd*8:0;
+    p.vx*=1.6;p.vz*=1.6;
+  }
+  else if(inWater){p.vy=Math.max(p.vy-9*dt,-3);if(jump)p.vy=4;}
   else{p.vy=Math.max(p.vy-25*dt,-24);if(jump&&p.ground)p.vy=8.4;}
   let bumped=false;
   const nx=p.x+p.vx*dt;if(!hits(w,nx,p.y,p.z))p.x=nx;else bumped=true;
@@ -6462,10 +6505,22 @@ function move(G,p,dt){
   const ny=p.y+p.vy*dt;
   p.ground=false;
   if(!hits(w,p.x,ny,p.z))p.y=ny;
-  else{if(p.vy<0){p.ground=true;const f=Math.floor(ny)+1;if(f<=p.y&&!hits(w,p.x,f,p.z))p.y=f;}p.vy=0;}
+  else{if(p.vy<0){p.ground=true;p.fly=false;const f=Math.floor(ny)+1;if(f<=p.y&&!hits(w,p.x,f,p.z))p.y=f;}p.vy=0;}
   /* sobe degraus de um bloco sozinho */
   if(bumped&&p.ground&&Math.hypot(fwd,side)>.5&&!hits(w,p.x+p.vx*.12,p.y+1.05,p.z+p.vz*.12))p.vy=8.4;
+  if(p.y>SY+8){p.y=SY+8;p.vy=0;}
+  if(G.mode==='s'){
+    if(p.ground){const d=p.peak-p.y;if(d>3.6)hurt(G,p,Math.floor(d-2.6),'Você caiu de muito alto!');p.peak=p.y;}
+    else if(inWater)p.peak=p.y;else p.peak=Math.max(p.peak,p.y);
+    if(get(w,Math.floor(p.x),Math.floor(p.y+1.55),Math.floor(p.z))===AGUA){p.air+=dt;if(p.air>12){p.air=10.5;hurt(G,p,1,'Sem ar! Suba!');}}else p.air=0;
+    p.reg+=dt;if(p.reg>=5){p.reg=0;if(p.hp<10){p.hp++;G.unsaved=true;}}
+  }
   if(p.y<-5)place(G,p,0);
+}
+function say(p,t){p.say=t;p.sayT=2.5;}
+function hurt(G,p,n,why){
+  p.hp-=n;p.reg=0;G.unsaved=true;say(p,why);if(G.events.length<100)G.events.push({k:'tap'});
+  if(p.hp<=0){p.hp=10;p.air=0;place(G,p,0);say(p,'Você desmaiou e voltou ao início.');}
 }
 const dir=p=>[Math.sin(p.yaw)*Math.cos(p.pitch),Math.sin(p.pitch),-Math.cos(p.yaw)*Math.cos(p.pitch)];
 /* primeiro bloco na mira (e o espaço vazio antes dele) */
@@ -6485,28 +6540,130 @@ function setBlock(G,x,y,z,b){
   if(x%CH===0&&cx>0)G.dirty.add(cz*n+cx-1);if(x%CH===CH-1&&cx<n-1)G.dirty.add(cz*n+cx+1);
   if(z%CH===0&&cz>0)G.dirty.add((cz-1)*n+cx);if(z%CH===CH-1&&cz<n-1)G.dirty.add((cz+1)*n+cx);
 }
+/* segundos para quebrar com a mão (sobrevivência) */
+const HARD=[0,.5,.45,2.4,.4,1.2,.25,1,2.6,.4];
+const PICK=['','Picareta de madeira','Picareta de pedra'];
+const speed=(p,b)=>b===PEDRA||b===TIJOLO?[1,2.2,4.5][p.tool]:1;
+function breakAt(G,p,x,y,z){
+  const b=get(G.world,x,y,z);setBlock(G,x,y,z,AIR);
+  if(G.mode!=='s')return;
+  p.inv[b]=Math.min(999,p.inv[b]+1);
+  if(b===FOLHAS&&Math.random()<.14){p.apple++;say(p,'Caiu uma maçã!');}
+}
 function actions(G,p,dt){
   const a=ray(G.world,p);p.aim=a&&a.b;
-  p.brk-=dt;p.put-=dt;
+  p.brk-=dt;p.put-=dt;p.sayT-=dt;
   const ev=k=>{if(G.events.length<100)G.events.push({k});};
   if(p.press&8){p.sel=(p.sel+HOT.length-1)%HOT.length;ev('tap');}
   if(p.press&16){p.sel=(p.sel+1)%HOT.length;ev('tap');}
-  if((p.press&2)||(p.held&2&&p.brk<=0)){
+  const x=a?a.b[0]:0,y=a?a.b[1]:0,z=a?a.b[2]:0,can=a&&x>=0&&z>=0&&x<SX&&z<SZ&&y>0&&get(G.world,x,y,z)!==BASE;
+  if(G.mode==='s'){
+    if(can&&p.held&2){
+      const k=idx(x,y,z),b=get(G.world,x,y,z);
+      if(k!==p.mk){p.mk=k;p.mt=0;}
+      const before=p.mt*4|0;p.mt+=dt*speed(p,b)/HARD[b];
+      if(p.mt>=1){breakAt(G,p,x,y,z);p.mk=-1;p.mt=0;ev('tap');}
+      else if((p.mt*4|0)!==before)ev('tap');
+    }else{p.mk=-1;p.mt=0;}
+  }else if((p.press&2)||(p.held&2&&p.brk<=0)){
     p.brk=.3;
-    if(a){const[x,y,z]=a.b;if(x>=0&&z>=0&&x<SX&&z<SZ&&y>0&&get(G.world,x,y,z)!==BASE){setBlock(G,x,y,z,AIR);ev('tap');}}
+    if(can){breakAt(G,p,x,y,z);ev('tap');}
   }
   if((p.press&4)||(p.held&4&&p.put<=0)){
     p.put=.3;
-    if(a&&a.prev){const[x,y,z]=a.prev;
+    if(a&&a.prev){const[x,y,z]=a.prev,b=HOT[p.sel];
       if(x>=0&&z>=0&&x<SX&&z<SZ&&y>0&&y<SY&&!solid(get(G.world,x,y,z))&&
-        !G.players.some(q=>q.x+.3>x&&q.x-.3<x+1&&q.z+.3>z&&q.z-.3<z+1&&q.y+1.7>y&&q.y<y+1)){setBlock(G,x,y,z,HOT[p.sel]);ev('tap');}
+        !G.players.some(q=>q.x+.3>x&&q.x-.3<x+1&&q.z+.3>z&&q.z-.3<z+1&&q.y+1.7>y&&q.y<y+1)){
+        if(G.mode==='s'&&!p.inv[b])say(p,'Você não tem '+NOMES[b]+'. Quebre um bloco para pegar.');
+        else{if(G.mode==='s')p.inv[b]--;setBlock(G,x,y,z,b);ev('tap');}
+      }
     }
   }
 }
+
+/* ---------- menus (mundos e mochila) ---------- */
+const leader=G=>G.players.find(p=>p.connected)||G.players[0];
+const dayOf=t=>Math.floor(t/DAY)+1;
+function goMenu(G,m){G.menu=m;G.menuCool=.35;G.menuRid++;}
+function openWorlds(G){save(G);G.phase='menu';G.world=null;G.slot=0;G.slots=listSlots();for(const p of G.players)p.menu=null;goMenu(G,'list');}
+function enter(G,id,mode){
+  const s=loadWorld(id);
+  G.slot=id;G.mode=mode;G.world=s?s.w:generate((Math.random()*1e9)|0);G.day=s?s.t:40;G.invs=s?s.inv:{};
+  G.unsaved=true;G.saveT=2;G.saveErr=false;
+  G.spawn=spawnPoint(G.world);G.dirty=new Set();
+  G.players.forEach((p,i)=>{restore(G,p);p.press=0;place(G,p,i);});
+  G.phase='play';G.fps=0;G.fpsN=0;G.fpsT=0;
+}
+function worldMenu(G){
+  const it=(t,c,run)=>({t,c,run}),back=(t,m)=>it(t,'#4a5170',()=>goMenu(G,m));
+  const nm=(m,i)=>'Mundo '+(i+1)+'\n'+MODOS[m.mode]+' · dia '+dayOf(m.t);
+  if(G.menu==='mode'){
+    const m=G.slots[G.pick-1],mark=k=>m&&m.mode===k?' ✔':'';
+    return{title:'Mundo '+G.pick+': jogar em qual modo?',cols:2,items:[
+      it('🧱 Criativo'+mark('c')+'\nblocos sem fim e voo','#1d6fd8',()=>enter(G,G.pick,'c')),
+      it('❤ Sobrevivência'+mark('s')+'\njunte blocos e fabrique','#c0392b',()=>enter(G,G.pick,'s')),
+      back('← Voltar','list')]};
+  }
+  if(G.menu==='del'){
+    const items=[];
+    G.slots.forEach((m,i)=>{if(m)items.push(it('🗑 '+nm(m,i),'#8a3030',()=>{G.pick=i+1;goMenu(G,'sure');}));});
+    items.push(back('← Voltar','list'));
+    return{title:'Qual mundo apagar?',cols:2,items};
+  }
+  if(G.menu==='sure')return{title:'Apagar o Mundo '+G.pick+' para sempre?',cols:2,items:[
+    back('Não, voltar','list'),it('Sim, apagar','#c0392b',()=>{deleteWorld(G.pick);G.slots=listSlots();goMenu(G,'list');})]};
+  const items=G.slots.map((m,i)=>it(m?'🌍 '+nm(m,i):'➕ Novo mundo\nvaga '+(i+1),m?'#1f8a4a':'#2a3680',()=>{G.pick=i+1;goMenu(G,'mode');}));
+  if(G.slots.some(m=>m))items.push(it('🗑 Apagar um mundo','#8a3030',()=>goMenu(G,'del')));
+  return{title:'Escolha o mundo',cols:2,items};
+}
+const RECIPES=[
+  {t:'4 Tábuas',need:[[TRONCO,1]],give:p=>{p.inv[TABUA]+=4;}},
+  {t:'2 Tijolos',need:[[TERRA,1],[PEDRA,1]],give:p=>{p.inv[TIJOLO]+=2;}},
+  {t:'1 Lâmpada',need:[[AREIA,1],[TABUA,1]],give:p=>{p.inv[LAMPADA]++;}},
+  {t:PICK[1],tool:1,need:[[TABUA,5]],give:p=>{p.tool=1;}},
+  {t:PICK[2],tool:2,need:[[PEDRA,3],[TABUA,2]],give:p=>{p.tool=2;}}];
+const canMake=(p,r)=>(!r.tool||p.tool<r.tool)&&r.need.every(n=>p.inv[n[0]]>=n[1]);
+function bagMenu(G,p){
+  const it=(t,c,run)=>({t,c,run}),surv=G.mode==='s';
+  if(p.menu==='craft'){
+    const items=RECIPES.map(r=>it(r.t+'\n'+(r.tool&&p.tool>=r.tool?'já tem':r.need.map(n=>n[1]+' '+(n[1]===1&&n[0]===TABUA?'Tábua':NOMES[n[0]])).join(' + ')),canMake(p,r)?'#1f8a4a':'#4a5170',()=>{
+      if(!canMake(p,r)){say(p,r.tool&&p.tool>=r.tool?'Você já tem essa picareta.':'Faltam materiais.');return;}
+      r.need.forEach(n=>{p.inv[n[0]]-=n[1];});r.give(p);G.unsaved=true;say(p,'Fabricado: '+r.t);
+    }));
+    items.push(it('← Mochila','#4a5170',()=>{p.menu='bag';}));
+    return{title:'🔨 Fabricar',cols:3,items};
+  }
+  const items=HOT.map((b,i)=>it(NOMES[b]+(surv?'\n× '+p.inv[b]:'')+(i===p.sel?' ✔':''),surv&&!p.inv[b]?'#333a58':b===LAMPADA?'#a8862a':shade(BASECOL[TILE[b][1]],-.25),()=>{p.sel=i;p.menu=null;}));
+  if(surv){
+    items.push(it('🍎 Comer maçã\n× '+p.apple,p.apple?'#c0392b':'#333a58',()=>{
+      if(!p.apple){say(p,'Sem maçãs. Quebre folhas para achar.');return;}
+      if(p.hp>=10){say(p,'Sua vida já está cheia.');return;}
+      p.apple--;p.hp=Math.min(10,p.hp+4);G.unsaved=true;say(p,'Nham! +4 de vida');
+    }));
+    items.push(it('🔨 Fabricar','#1d6fd8',()=>{p.menu='craft';}));
+  }
+  if(p===leader(G))items.push(it('🌍 Mundos\nsalvar e trocar','#2a3680',()=>openWorlds(G)));
+  items.push(it('✖ Fechar','#4a5170',()=>{p.menu=null;}));
+  return{title:'🎒 Mochila · '+MODOS[G.mode]+(surv&&p.tool?' · '+PICK[p.tool]:''),cols:4,items};
+}
+const shownMenu=(G,p)=>G.phase==='menu'?(p===leader(G)?worldMenu(G):null):G.phase==='play'&&p.menu?bagMenu(G,p):null;
+function act(G,p,m){
+  if(m.t!=='a'||(G.phase==='menu'&&G.menuCool>0))return;
+  const menu=shownMenu(G,p),it=menu&&menu.items[m.v|0];
+  if(it){it.run();if(G.events.length<100)G.events.push({k:'tap'});}
+}
 function step(G,dt){
+  if(G.phase==='menu'){G.menuCool-=dt;for(const p of G.players){p.press=0;p.lx=p.ly=0;}return;}
   if(G.phase!=='play')return;
   G.t+=dt;G.day+=dt;
-  for(const p of G.players){move(G,p,dt);actions(G,p,dt);p.press=0;}
+  for(const p of G.players){
+    /* botão 🎒 abre a mochila; com ela aberta o boneco fica parado */
+    if(p.press&32&&!p.menu){p.menu='bag';p.press=0;p.mk=-1;p.mt=0;}
+    if(p.menu){const s=[p.ix,p.iy,p.held];p.ix=p.iy=p.held=p.press=0;p.lx=p.ly=0;move(G,p,dt);p.ix=s[0];p.iy=s[1];p.held=s[2];p.sayT-=dt;}
+    else{move(G,p,dt);actions(G,p,dt);}
+    p.press=0;
+    if(G.phase!=='play')return;
+  }
   G.saveT-=dt;if(G.saveT<=0){G.saveT=20;save(G);}
 }
 
@@ -6649,6 +6806,16 @@ function render(G,r,level){
     }
   });
 }
+function drawMenu(c,menu,x,y,w,h){
+  const cols=menu.cols,rows=Math.ceil(menu.items.length/cols),gap=10,bw=(w-gap*(cols-1))/cols,bh=Math.min(96,(h-44-gap*(rows-1))/rows);
+  const fit=(t,max,size)=>Math.min(size,Math.floor(max/(t.length*.56)));
+  U.txt(c,menu.title,x+w/2,y+16,fit(menu.title,w,30),'#fff',null,true);
+  menu.items.forEach((it,i)=>{
+    const X=x+(i%cols)*(bw+gap),Y=y+44+(i/cols|0)*(bh+gap),l=it.t.split('\n');
+    c.fillStyle=it.c;U.rr(c,X,Y,bw,bh,12);c.fill();
+    l.forEach((t,k)=>U.txt(c,t,X+bw/2,Y+bh/2+(k-(l.length-1)/2)*24,fit(t,bw-12,k?17:22),'#fff'));
+  });
+}
 function overlay(G,c,code){
   const ps=G.players,n=Math.max(1,ps.length),vw=W/n;
   ps.forEach((p,v)=>{
@@ -6660,16 +6827,35 @@ function overlay(G,c,code){
       c.fillStyle=i===p.sel?'#ffd23f':'rgba(10,14,34,.75)';c.fillRect(x0+i*s,y,s-4,s-4);
       c.fillStyle=BASECOL[TILE[b][1]];c.fillRect(x0+i*s+6,y+6,s-16,s-16);
       if(b===GRAMA){c.fillStyle=BASECOL[0];c.fillRect(x0+i*s+6,y+6,s-16,8);}
+      if(G.mode==='s'){
+        if(!p.inv[b]){c.fillStyle='rgba(8,10,26,.65)';c.fillRect(x0+i*s,y,s-4,s-4);}
+        U.txt(c,String(p.inv[b]),x0+i*s+s-8,y+s-14,16,'#fff','right',true);
+      }
     });
     U.txt(c,NOMES[HOT[p.sel]],mx,y-16,22,'#fff',null,true);
+    if(G.mode==='s'){
+      for(let i=0;i<10;i++)U.heart(c,mx-99+i*22,y-44,11,i<p.hp?'#ff4d5e':'rgba(10,14,34,.7)');
+      if(p.mt>0){c.fillStyle='#000';c.fillRect(mx-32,H/2+22,64,10);c.fillStyle='#ffd23f';c.fillRect(mx-30,H/2+24,60*p.mt,6);}
+    }
+    if(p.sayT>0)U.txt(c,p.say,mx,H/2+56,n>1?18:24,'#fff',null,true);
+    if(p.fly)U.txt(c,'voando',mx,H/2-34,18,'#9fe3ff',null,true);
     U.txt(c,p.name,x+16,30,24,COLORS[p.color].c,'left',true);
     U.txt(c,'x '+Math.floor(p.x)+'  y '+Math.floor(p.y)+'  z '+Math.floor(p.z),x+16,58,16,'#fff','left',true);
+    if(p.menu){c.fillStyle='rgba(8,10,28,.82)';c.fillRect(x+10,78,vw-20,H-96);drawMenu(c,bagMenu(G,p),x+22,92,vw-44,H-130);}
   });
   if(n>1){c.fillStyle='#0a0e22';c.fillRect(vw-3,0,6,H);}
+  if(G.saveErr)U.txt(c,'Sem espaço para salvar! Apague um mundo.',W/2,100,28,'#ff8a8a',null,true);
   U.txt(c,(G.fps||'…')+' qps',W-14,30,20,'#fff','right',true);
-  c.globalAlpha=.6;U.txt(c,'Sala '+(code||''),W-14,58,15,'#fff','right',true);c.globalAlpha=1;
+  c.globalAlpha=.6;U.txt(c,'Sala '+(code||''),W-14,58,15,'#fff','right',true);U.txt(c,MODOS[G.mode],W-14,80,15,'#fff','right',true);c.globalAlpha=1;
 }
 function draw(G,c,now,Q,code){
+  if(G.phase==='menu'&&G.players.length){
+    const g=c.createLinearGradient(0,0,0,H);g.addColorStop(0,'#6fb6ff');g.addColorStop(1,'#24508f');c.fillStyle=g;c.fillRect(0,0,W,H);
+    U.txt(c,'BLOCOLÂNDIA',W/2,70,64,'#fff',null,true);
+    const m=worldMenu(G),h=44+Math.ceil(m.items.length/m.cols)*106;
+    drawMenu(c,m,W/2-380,150,760,h);
+    U.txt(c,leader(G).name+' escolhe no celular',W/2,H-44,28,'#fff',null,true);return;
+  }
   if(G.phase!=='play'||!G.world||!G.players.length){
     const g=c.createLinearGradient(0,0,0,H);g.addColorStop(0,'#6fb6ff');g.addColorStop(1,'#24508f');c.fillStyle=g;c.fillRect(0,0,W,H);
     U.txt(c,'BLOCOLÂNDIA',W/2,H/2-30,80,'#fff',null,true);U.txt(c,'um mundo de blocos para 1 ou 2',W/2,H/2+40,28,'#fff',null,true);return;
@@ -6681,35 +6867,34 @@ function draw(G,c,now,Q,code){
   c.drawImage(r.cv,0,0,W,H);overlay(G,c,code);
 }
 function ctrlState(G,p){
+  const m=shownMenu(G,p);
+  if(m)return{hud:G.phase==='play'&&G.mode==='s'?'❤ '+p.hp:'',msg:m.title+(p.sayT>0?'\n'+p.say:''),cd:[],menu:1,
+    ui:{k:'choice',small:G.phase==='play',rid:G.menuRid+'-'+(p.menu||G.menu),cols:m.cols,multi:true,on:true,pick:-1,ok:-1,o:m.items.map(i=>({t:i.t,c:i.c}))}};
+  if(G.phase==='menu')return{hud:'',msg:'Aguarde: '+leader(G).name+' está escolhendo o mundo…',cd:[],menu:1,ui:{k:'none'}};
   if(G.phase!=='play')return{hud:'',msg:'Esperando começar…\nEsquerda anda · arraste na direita para olhar',cd:[]};
-  return{hud:NOMES[HOT[p.sel]],msg:'',cd:[1,1,1,1,1]};
+  const b=HOT[p.sel];
+  return{hud:NOMES[b]+(G.mode==='s'?' × '+p.inv[b]+'  ❤ '+p.hp:''),msg:p.sayT>0?p.say:'',cd:[1,1,1,1,1,1]};
 }
 
 return{
   id:'blocos',name:'Blocolândia',icon:'🧱',
-  desc:'Um mundo de blocos em 3D, em primeira pessoa: explore, quebre e construa sozinho ou em dupla.',
+  desc:'Um mundo de blocos em 3D, em primeira pessoa: criativo ou sobrevivência, sozinho ou em dupla.',
   info:'1 a 2 jogadores',max:MAXP,noBots:true,noLocal:true,noShop:true,look:true,
-  hint:'No celular: o polegar esquerdo anda e arrastar no lado direito olha em volta. ⤴ pula, ⛏ quebra (segure), 🧱 coloca e ◀ ▶ trocam o bloco. O mundo fica salvo na TV.',
+  hint:'Polegar esquerdo anda, arrastar na direita olha. ⤴ pula (criativo: 2 toques voa), ⛏ quebra (segure), 🧱 coloca, ◀ ▶ trocam o bloco e 🎒 abre a mochila. Os mundos ficam salvos na TV.',
   keys:'',
   layout:[{r:22,b:22,s:94,ico:'⤴',bg:'linear-gradient(#6be08a,#1f8a4a)'},{r:128,b:22,s:94,ico:'⛏',bg:'linear-gradient(#ff8a6b,#c0392b)'},
-    {r:22,b:128,s:94,ico:'🧱',bg:'linear-gradient(#4fd8ff,#1d6fd8)'},{r:202,b:136,s:70,ico:'◀',bg:'linear-gradient(#ffd23f,#e09a00)'},{r:124,b:136,s:70,ico:'▶',bg:'linear-gradient(#ffd23f,#e09a00)'}],
-  options:[{key:'world',label:'Mundo',values:[{v:'save',t:'continuar o salvo'},{v:'new',t:'criar novo'}],def:'save'}],
+    {r:22,b:128,s:94,ico:'🧱',bg:'linear-gradient(#4fd8ff,#1d6fd8)'},{r:202,b:136,s:70,ico:'◀',bg:'linear-gradient(#ffd23f,#e09a00)'},{r:124,b:136,s:70,ico:'▶',bg:'linear-gradient(#ffd23f,#e09a00)'},{r:232,b:40,s:70,ico:'🎒',bg:'linear-gradient(#c58bff,#7a3fd0)'}],
   _:{generate,pack,unpack,get,ray,chunkMesh,top,SX,SY,SZ},
   create(){
     const G=newGame();
-    const inst={id:'blocos',G,max:MAXP,opts:{world:'save'},
+    const inst={id:'blocos',G,max:MAXP,
       add(o){return addPlayer(G,o);},
-      remove(id){G.players=G.players.filter(p=>p.id!==id);},
+      remove(id){const p=G.players.find(q=>q.id===id);if(p&&G.world){keep(G,p);G.unsaved=true;}G.players=G.players.filter(p=>p.id!==id);},
       addBot(){return null;},
       startErr(){return G.players.some(p=>p.connected)?'':'Entre com um celular para jogar';},
-      start(){
-        const s=inst.opts.world==='save'?loadSave():null;
-        G.world=s?s.w:generate((Math.random()*1e9)|0);G.day=s?s.t:40;G.unsaved=!s;G.saveT=2;
-        inst.opts.world='save';
-        G.spawn=spawnPoint(G.world);G.dirty=new Set();G.players.forEach((p,i)=>place(G,p,i));
-        G.phase='play';G.fps=0;G.fpsN=0;G.fpsT=0;
-      },
-      toLobby(){save(G);G.phase='lobby';},
+      start(){G.world=null;openWorlds(G);},
+      act(p,m){act(G,p,m);},
+      toLobby(){save(G);G.phase='lobby';for(const p of G.players)p.menu=null;},
       close(){save(G);},
       step(dt){step(G,dt);},
       draw(c,now,Q,code){draw(G,c,now,Q,code);},
@@ -7673,7 +7858,7 @@ function sendStates(){
     const m={t:'s',g:gameId,c:h.color,vip:h===vip,np};
     if(inst){
       m.ph=inst.phase();
-      if(h.p){const cs=inst.ctrl(h.p);m.hud=cs.hud;m.msg=cs.msg;m.cd=(cs.cd||[]).map(v=>Math.round(v*100)/100);if(cs.ui)m.ui=cs.ui;if(cs.pad)m.pad=1;}
+      if(h.p){const cs=inst.ctrl(h.p);m.hud=cs.hud;m.msg=cs.msg;m.cd=(cs.cd||[]).map(v=>Math.round(v*100)/100);if(cs.ui)m.ui=cs.ui;if(cs.pad)m.pad=1;if(cs.menu)m.menu=1;}
       else{m.hud='';m.msg='Você está assistindo (o jogo está lotado)';m.cd=[];}
       if(m.ph==='lobby'&&h===vip)m.o=optList();
     }else{m.ph='hub';m.hud='';m.msg='';}
@@ -8085,7 +8270,7 @@ function makeCustomUI(root,send){
   root.appendChild(msgEl);root.appendChild(body);
   let sig='',cur=null,lastUi=null;
   function buildChoice(ui){
-    const g=el('div','cuiGrid');g.style.gridTemplateColumns='repeat('+(ui.cols||2)+',1fr)';
+    const g=el('div',ui.small?'cuiGrid small':'cuiGrid');g.style.gridTemplateColumns='repeat('+(ui.cols||2)+',1fr)';
     let sel=-1;
     const bs=ui.o.map((o,i)=>{
       const b=el('button','cuiOpt',o.t);b.style.background=o.c||'#2a3680';
@@ -8366,7 +8551,7 @@ function sendAct(m){try{if(Ctrl.conn&&Ctrl.conn.open)Ctrl.conn.send(m);}catch(e)
 function buildCtrlView(g){
   if(Ctrl.pad){Ctrl.pad.destroy();Ctrl.pad=null;}
   Ctrl.ui=null;$('#cUI').textContent='';
-  Ctrl.lastSig='';Ctrl.dynPad=false;
+  Ctrl.lastSig='';Ctrl.dynPad=false;Ctrl.menuUI=false;
   const def=g&&Games[g];
   const custom=!!def&&!def.layout;
   $('#cMenu').hidden=!!g;$('#cPad').hidden=!def||custom;$('#cUI').hidden=!custom;
@@ -8390,6 +8575,14 @@ function cUpdate(s){
       Ctrl.ui=null;$('#cUI').textContent='';$('#cUI').hidden=true;$('#cPad').hidden=false;Ctrl.lastSig='';
       Ctrl.pad=makePad($('#cPad'),Games[g].padLayout,onPadChange);
     }else if(Games[g]&&!Games[g].layout)buildCtrlView(g);
+  }
+  /* jogos com botões que abrem um menu no celular (ex.: mochila e mundos da Blocolândia) */
+  const wantMenu=!!(s.menu&&Games[g]&&Games[g].layout);
+  if(wantMenu!==!!Ctrl.menuUI){
+    if(wantMenu){
+      Ctrl.menuUI=true;if(Ctrl.pad){Ctrl.pad.destroy();Ctrl.pad=null;}
+      $('#cPad').hidden=true;$('#cUI').textContent='';$('#cUI').hidden=false;Ctrl.ui=makeCustomUI($('#cUI'),sendAct);
+    }else buildCtrlView(g);
   }
   $('#cShop').hidden=!(Games[g]&&!Games[g].noShop&&Shop.CATALOG[g]&&Shop.CATALOG[g].length);$('#cEdit').hidden=!(Games[g]&&Games[g].layout);
   $('#cHud').textContent=s.hud||'';
