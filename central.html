@@ -1015,7 +1015,7 @@ function aiThink(G,p,dt){
   let mx=0,my=0,danger=null;
   for(const b of G.bombs){
     if(b.fall>0)continue;
-    if(Math.hypot(p.x-b.x,p.y-b.y)<BOMB_R*b.power+30){danger=b;break;}
+    if(Math.hypot(p.x-b.x,p.y-b.y)<BOMB_R*b.power+10){danger=b;break;}
   }
   const edge=Math.min(p.x-pl.x0,pl.x1-p.x,p.y-pl.y0,pl.y1-p.y);
   if(danger){
@@ -1056,7 +1056,7 @@ function aiThink(G,p,dt){
 
 function updPlayer(G,p,dt){
   if(p.waiting||p.lives<=0){p.press=0;return;}
-  if(p.bot)aiThink(G,p,dt);
+  if(p.bot)aiThink(G,p,dt*.75);
   p.bombCd=Math.max(0,p.bombCd-dt);p.dashCd=Math.max(0,p.dashCd-dt);
   p.invuln=Math.max(0,p.invuln-dt);p.stun=Math.max(0,p.stun-dt);
   p.mega=Math.max(0,p.mega-dt);p.speed=Math.max(0,p.speed-dt);p.frozen=Math.max(0,p.frozen-dt);
@@ -1706,6 +1706,7 @@ function special(G,p){
   }
 }
 function aiThink(G,p,dt){
+  dt*=.75;
   const a=p.ai;a.t-=dt;p.ix=0;p.iy=0;
   if(a.block>0){a.block-=dt;if(p.stun>0||p.ko)a.block=0;else{p.iy=1;return;}}
   if(p.stun>0||p.ko)return;
@@ -1715,12 +1716,12 @@ function aiThink(G,p,dt){
   for(const pr of G.proj){
     if(pr.owner===p.id)continue;
     if(Math.abs(pr.x-p.x)<280&&Math.sign(p.x-pr.x)===Math.sign(pr.vx)&&Math.abs(pr.y-(p.y-70))<70){
-      if(a.t<=0){if(Math.random()<.6)a.block=.55;else if(p.onGround)p.press|=8;a.t=rnd(.35,.7);}
+      if(a.t<=0){if(Math.random()<.45)a.block=.55;else if(p.onGround)p.press|=8;a.t=rnd(.35,.7);}
       break;
     }
   }
   if(a.block>0){p.iy=1;return;}
-  if(td<135&&t.act&&a.t<=0&&Math.random()<.55){a.block=rnd(.35,.7);a.t=rnd(.2,.5);p.iy=1;return;}
+  if(td<135&&t.act&&a.t<=0&&Math.random()<.4){a.block=rnd(.35,.7);a.t=rnd(.2,.5);p.iy=1;return;}
   if(p.act)return;
   if(td>240){
     if(p.fireCd<=0&&Math.random()<dt*1.4)p.press|=4;
@@ -2316,13 +2317,13 @@ function aiThink(G,p){
   let best=-1e9,ba=p.a;
   for(const off of offs){
     const a=p.a+off;let sc=0;
-    for(let k=1;k<=3;k++){
+    for(let k=1;k<=2;k++){
       const d=k*46,x=p.hx+Math.cos(a)*d,y=p.hy+Math.sin(a)*d;
       if(x<AX0+RH+8||x>AX1-RH-8||y<AY0+RH+8||y>AY1-RH-8)sc-=1000/k;
       if(p.ghost<=0&&hitsBody(G,p,x,y,RB+RH+6))sc-=1000/k;
     }
     if(tx)sc+=(1-Math.abs(angDiff(ta,a))/Math.PI)*30;
-    sc-=Math.abs(off)*3;sc+=rnd(0,6);
+    sc-=Math.abs(off)*3;sc+=rnd(0,20);
     if(sc>best){best=sc;ba=a;}
   }
   p.ai.ang=ba;
@@ -2747,7 +2748,7 @@ function addPlayer(G,o){
   const p={id:G.nextId++,name:String(o.name||'Piloto').slice(0,10),color,bot:!!o.bot,local:!!o.local,h:o.h||null,
     connected:true,discT:0,ix:0,iy:0,press:0,held:0,pts:0,waiting:G.phase!=='lobby',
     x:0,y:0,a:0,v:0,idx:0,prog:0,place:1,fin:0,bal:3,inv:0,out:0,lapMax:-1,lapT0:0,best:0,rec:[],newRec:0,item:'',roll:0,spin:0,boost:0,shield:0,star:0,zap:0,ink:0,drift:0,dir:0,steer:0,wrong:0,
-    ai:{lat:rnd(-28,28),skill:rnd(.9,.98),itemT:0}};
+    ai:{lat:rnd(-28,28),skill:rnd(.85,.93),itemT:0}};
   G.players.push(p);return p;
 }
 function removePlayer(G,id){G.players=G.players.filter(p=>p.id!==id);}
@@ -2864,7 +2865,7 @@ function drive(G,p,dt){
   let max=VMAX,grip=1;
   if(p.bot){
     let lead=0;for(const q of G.players)if(!q.bot&&!q.waiting)lead=Math.max(lead,q.prog);
-    max=VMAX*p.ai.skill*(G.mode==='balao'?1:clamp(1+(lead-p.prog)/900,.93,1.07));
+    max=VMAX*p.ai.skill*(G.mode==='balao'?1:clamp(1+(lead-p.prog)/900,.93,1.03));
     if(p.ai.curve>1)max*=.9;
   }
   if(p.fin)max=VMAX*.6;
@@ -3396,7 +3397,7 @@ Games.hockey=(function(){
 const X0=90,X1=1190,Y0=110,Y1=670,MX=(X0+X1)/2,MY=(Y0+Y1)/2;
 const PR=24,MR=44,GOAL=138,VPUCK=1350,VMAL=1700;
 const SIDE=['#ff4d5e','#3f8cff'],SNAME=['Vermelho','Azul'];
-const BOTS={1:{v:420,err:110,hit:.75},2:{v:620,err:65,hit:.9},3:{v:820,err:40,hit:1}};
+const BOTS={1:{v:370,err:130,hit:.7},2:{v:540,err:85,hit:.82},3:{v:720,err:55,hit:.92}};
 const ev=(G,e)=>{if(G.events.length<200)G.events.push(e);};
 
 function newGame(){
@@ -5153,7 +5154,7 @@ function startAsk(G){
     p.ans=-1;p.gain=0;
     if(p.bot){
       p.botAt=ASK_T-rnd(2.2,11);
-      p.botOk=Math.random()<.62;
+      p.botOk=Math.random()<.52;
     }
   }
   ev(G,{k:'beep'});
@@ -5465,7 +5466,7 @@ function nextTurn(G,inst){
 function startDraw(G){
   G.phase='draw';G.timer=G.total;G.lastCount=99;
   for(const q of G.players)if(q.bot){
-    q.botOk=Math.random()<.55;
+    q.botOk=Math.random()<.45;
     q.botAt=G.total*(1-rnd(.3,.85));
     q.botW=G.total*(1-rnd(.1,.3));
   }
@@ -5810,7 +5811,7 @@ function rankBy(ps,elig,cmp,vtf){
 /* ---------- perguntas em rodadas (Cor da tinta e Contagem) ---------- */
 function qBegin(G,S,ps){
   S.stage='ask';S.st=S.limit;
-  for(const p of ps){p.m.a=-1;p.m.at=0;if(p.bot){p.m.bt=rnd(.8,Math.min(3.4,S.limit-.6));p.m.bok=Math.random()<.8;}}
+  for(const p of ps){p.m.a=-1;p.m.at=0;if(p.bot){p.m.bt=rnd(.8,Math.min(3.4,S.limit-.6));p.m.bok=Math.random()<.7;}}
 }
 function qInit(G,S,ps,nq,limit,hasShow,showT,gen){
   S.t=0;S.nq=nq;S.q=0;S.limit=limit;S.hasShow=hasShow;S.showT=showT;S.revT=1.6;S.qs=[];
@@ -5865,7 +5866,7 @@ MG.reflex={
     S.t=0;S.wait=rnd(2.2,5.5);S.go=false;S.goAt=0;
     for(const p of ps){
       p.m={rt:null,dq:false,tap:false};
-      if(p.bot){p.m.bt=rnd(.27,.6);p.m.bdq=Math.random()<.07?rnd(.6,S.wait-.3):0;}
+      if(p.bot){p.m.bt=rnd(.34,.72);p.m.bdq=Math.random()<.07?rnd(.6,S.wait-.3):0;}
     }
   },
   step(G,S,dt,ps){
@@ -5904,7 +5905,7 @@ MG.mash={
   name:'Aperta-aperta',desc:'Toque no botão o máximo de vezes que conseguir em 6 segundos!',
   init(G,S,ps){
     S.t=0;S.len=6;
-    for(const p of ps){p.m={n:0,last:-1};if(p.bot){p.m.br=rnd(4.5,9);p.m.bacc=0;}}
+    for(const p of ps){p.m={n:0,last:-1};if(p.bot){p.m.br=rnd(4,7.8);p.m.bacc=0;}}
   },
   step(G,S,dt,ps){
     S.t+=dt;
@@ -6048,7 +6049,7 @@ MG.stop={
     for(const p of ps){
       p.m={tap:false,pos:.5,d:1};
       if(p.bot){
-        let bt=0,bd=9;const n=2+((Math.random()*4)|0);
+        let bt=0,bd=9;const n=1+((Math.random()*3)|0);
         for(let i=0;i<n;i++){const t=rnd(1.2,5.5),d=Math.abs(MG.stop.pos(t)-.5);if(d<bd){bd=d;bt=t;}}
         p.m.bt=bt;
       }
@@ -6243,7 +6244,7 @@ MG.ten={
   name:'10 segundos',desc:'Toque quando achar que passaram exatamente 10 segundos. O relógio some depois de 3!',
   init(G,S,ps){
     S.t=0;S.len=14;
-    for(const p of ps){p.m={tap:false,at:0,d:99};if(p.bot)p.m.bt=10+rnd(-1.6,1.6);}
+    for(const p of ps){p.m={tap:false,at:0,d:99};if(p.bot)p.m.bt=10+rnd(-2.3,2.3);}
   },
   step(G,S,dt,ps){
     S.t+=dt;
@@ -7034,7 +7035,7 @@ function bot(G,p,dt){
   }
   const it=G.items.find(i=>Math.hypot(i.x-p.x,i.z-p.z)<7);
   const tx=it?it.x:p.tx,tz=it?it.z:p.tz,dx=tx-p.x,dz=tz-p.z,d=Math.hypot(dx,dz)||1;
-  p.ix=dx/d;p.iy=dz/d;
+  p.ix=dx/d*.85;p.iy=dz/d*.85;
   for(const b of BLOCKS){const ex=p.x-clamp(p.x,b[0]-b[2],b[0]+b[2]),ez=p.z-clamp(p.z,b[1]-b[3],b[1]+b[3]),q=Math.hypot(ex,ez);if(q<1.4&&q>.01){p.ix+=ex/q*1.3;p.iy+=ez/q*1.3;}}
   if(p.splashCd<=0&&Math.random()<dt*.35)p.press|=1;
   if(p.dashCd<=0&&Math.random()<dt*.5&&G.players.some(q=>q!==p&&Math.hypot(q.x-p.x,q.z-p.z)<3.5))p.press|=2;
@@ -7382,7 +7383,7 @@ const PAL=['#ff4d5e','#3d8bff','#35d07f','#ffd23f'],PNAME=['VERMELHO','AZUL','VE
 function place(ps,rx,ry){ps.forEach((p,i)=>{const a=6.283*i/ps.length;p.m={x:CX+Math.cos(a)*rx,y:CY+Math.sin(a)*ry,vx:0,vy:0,c:0,stun:0,cool:0,out:0,tx:CX,ty:CY,think:0};});}
 function steerBot(p){
   const m=p.m,dx=m.tx-m.x,dy=m.ty-m.y,d=Math.hypot(dx,dy)||1;
-  p.ix=d<8?0:dx/d;p.iy=d<8?0:dy/d;
+  p.ix=d<8?0:dx/d*.85;p.iy=d<8?0:dy/d*.85;
 }
 function walk(p,dt,sp){
   const m=p.m;let ix=p.ix||0,iy=p.iy||0;const n=Math.hypot(ix,iy);if(n>1){ix/=n;iy/=n;}
